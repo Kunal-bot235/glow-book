@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  password      String
+  name          String
+  role          String         @default("CUSTOMER")
+  phone         String?
+  city          String         @default("Mumbai")
+  createdAt     DateTime       @default(now())
+  bookings      Booking[]      @relation("CustomerBookings")
+  stylistProfile Stylist?
+  notifications Notification[]
+}
+
+model Salon {
+  id          String    @id @default(uuid())
+  name        String
+  address     String
+  city        String
+  lat         Float     @default(19.076)
+  lng         Float     @default(72.8777)
+  rating      Float     @default(4.0)
+  phone       String?
+  imageUrl    String?
+  forMen      Boolean   @default(true)
+  forWomen    Boolean   @default(true)
+  forKids     Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  stylists    Stylist[]
+  services    Service[]
+  bookings    Booking[]
+}
+
+model Stylist {
+  id                  String    @id @default(uuid())
+  userId              String    @unique
+  user                User      @relation(fields: [userId], references: [id])
+  salonId             String?
+  salon               Salon?     @relation(fields: [salonId], references: [id])
+  specialization      String?
+  workStartTime       String    @default("09:00")
+  workEndTime         String    @default("18:00")
+  slotDurationMins    Int       @default(30)
+  createdAt           DateTime  @default(now())
+  services            Service[]
+  bookings            Booking[]
+  onboardingCompleted Boolean?
+  isSalonAdmin        Boolean   @default(false)
+}
+
+model Service {
+  id           String   @id @default(uuid())
+  salonId      String
+  salon        Salon    @relation(fields: [salonId], references: [id])
+  stylistId    String?
+  stylist      Stylist? @relation(fields: [stylistId], references: [id])
+  name         String
+  durationMins Int
+  price        Float
+  category     String   @default("MEN")
+  createdAt    DateTime @default(now())
+  bookings     Booking[]
+}
+
+model Booking {
+  id                   String   @id @default(uuid())
+  customerId           String
+  customer             User     @relation("CustomerBookings", fields: [customerId], references: [id])
+  stylistId            String
+  stylist              Stylist  @relation(fields: [stylistId], references: [id])
+  serviceId            String
+  service              Service  @relation(fields: [serviceId], references: [id])
+  salonId              String?
+  salon                Salon?    @relation(fields: [salonId], references: [id])
+  date                 String
+  startTime            String
+  endTime              String
+  type                 String   @default("STANDARD")
+  status               String   @default("CONFIRMED")
+  totalPrice           Float
+  cancellationDeadline DateTime?
+  createdAt            DateTime @default(now())
+  
+  @@unique([stylistId, date, startTime])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}

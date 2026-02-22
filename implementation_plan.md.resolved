@@ -1,0 +1,73 @@
+# Salon Booking Platform - PostgreSQL Migration & Salon Admin Plan
+
+## Goal Description
+Convert the database to PostgreSQL, correctly link Stylists to Salons during registration, fix the existing `tx.create` bug for stylists, and introduce "Salon Admin" functionality so that the first registrant of a salon becomes its admin with the ability to manage staff (add/remove people).
+
+## User Review Required
+> [!IMPORTANT]
+> - A local PostgreSQL instance must be running, and the `.env` file must be updated with a valid `DATABASE_URL` (e.g., `postgresql://user:password@localhost:5432/salon_booking`). You will need to provide this in the `.env` file since I'll change the schema to point to Postgres.
+> - The application will drop the use of SQLite and replace it entirely.
+> - When adding people from the dashboard, the Admin will provide the new stylist's Name, Email, and Password. The system will create an account directly linked to that Salon. Does this fit your expectation of "add people"? 
+
+## Proposed Changes
+
+### Database Changes
+#### [MODIFY] schema.prisma(file:///C:/Users/BIT/OneDrive/Desktop/salon-booking/backend/prisma/schema.prisma)
+- Change `datasource db` provider to `"postgresql"`.
+- Modify the `url` to use `env("DATABASE_URL")`.
+- **Add `isSalonAdmin Boolean @default(false)`** to the `Stylist` model. This distinguishes the first registrant (Admin) from subsequent stylists joining the salon.
+
+### Backend Changes
+#### [MODIFY] backend/src/routes/auth.routes.ts(file:///C:/Users/BIT/OneDrive/Desktop/salon-booking/backend/src/routes/auth.routes.ts)
+- **Fix `tx.create` bug**: During stylist registration, instead of setting `salonId: null` (which causes an error), we will use the `salonName` and `salonAddress` provided by the requesting stylist.
+- **Registration Flow Updates**:
+  - Accept `salonName`, `salonAddress`, and `confirmJoinExisting` from `req.body`.
+  - Check if a salon with `salonName` exists.
+  - If **exists**: 
+    - If `confirmJoinExisting` is `false/undefined`, return HTTP 200/409 with `{ requiresConfirmation: true, message: "Salon already exists at <address>. Confirm to join?" }`.
+    - If `true`, create the user/stylist, link them to the existing `salon.id`, and set `isSalonAdmin = false`.
+  - If **not exists**:
+    - Create a new `Salon` record with `name`, `address`, and `city`.
+    - Create the user/stylist, link them to the new `salon.id`, and set `isSalonAdmin = true`.
+- **GET `/me`**: Update response to return `isSalonAdmin` so the frontend knows if the stylist is an admin.
+
+#### [NEW/MODIFY] backend/src/routes/stylist.routes.ts
+- Add new endpoints for Salon Admins to manage staff:
+  - `GET /api/stylist/staff` - List all stylists in the same salon.
+  - `POST /api/stylist/staff` - Create a new stylist for the salon (Admin only).
+  - `DELETE /api/stylist/staff/:id` - Remove a stylist from the salon (Admin only).
+
+### Frontend Changes
+#### [MODIFY] frontend/src/app/register/page.tsx(file:///C:/Users/BIT/OneDrive/Desktop/salon-booking/frontend/src/app/register/page.tsx)
+- Add "Salon Name" and "Salon Address" input fields when "STYLIST" role is selected.
+- Update [handleSubmit](file:///C:/Users/BIT/OneDrive/Desktop/salon-booking/frontend/src/app/register/page.tsx#24-37) to catch the `requiresConfirmation` response from the backend API.
+- Show a confirmation prompt (e.g. "A salon named [Name] already exists at [Address]. Is this your salon?").
+- If confirmed, append `confirmJoinExisting: true` to the payload and retry the registration.
+
+#### [MODIFY] frontend/src/app/dashboard/page.tsx(file:///C:/Users/BIT/OneDrive/Desktop/salon-booking/frontend/src/app/dashboard/page.tsx)
+- Incorporate `isSalonAdmin` access control. If the stylist has `isSalonAdmin === true`, display a new "Staff Management" tab.
+- In the "Staff Management" tab, build a UI to list existing salon staff, a form to add a new stylist, and buttons to remove existing ones.
+
+## Verification Plan
+
+### Automated Tests
+- N/A for this MVP; we will verify via manual testing.
+
+### Manual Verification
+1. **Database Migration**: Ensure `npx prisma migrate dev` runs successfully against Postgres.
+2. **First Registrator (Admin)**: 
+   - Register a Stylist "Alice" with Salon "Glow Up", Address "123 Main St".
+   - Verify Alice logs in successfully and sees the "Staff Management" tab (is admin).
+   - Verify Alice can add a new service and set hours.
+3. **Second Registrator (Staff)**:
+   - Register another Stylist "Bob" with Salon "Glow Up".
+   - Verify the UI asks: "Glow Up already exists at 123 Main St. Confirm to join?".
+   - Accept the prompt to complete registration.
+   - Verify Bob logs in and does **not** see the "Staff Management" tab (not admin).
+4. **Staff Management**:
+   - Log in as Alice (Admin).
+   - Go to "Staff Management", see Bob in the list.
+   - Use the "Add Staff" form to create "Charlie".
+   - Log in as Charlie to verify access.
+   - Log back in as Alice, click "Remove" on Charlie.
+   - Verify Charlie can no longer log in.
