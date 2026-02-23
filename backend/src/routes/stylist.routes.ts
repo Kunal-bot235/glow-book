@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
 import bcrypt from 'bcryptjs';
+import twilio from 'twilio';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -11,6 +12,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
     try {
         const stylist = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
+            include: { salon: true }
         });
 
         if (!stylist) {
@@ -51,22 +53,22 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             upcomingCount: upcomingBookings.length,
         };
 
-        res.json({ stylist, todayBookings, upcomingBookings, stats });
+        res.json({ stylist, salon: stylist.salon, todayBookings, upcomingBookings, stats });
     } catch (error) {
         console.error('Dashboard error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// GET /api/stylist/staff — list salon staff
+// GET /api/stylist/staff — list salon staff and pending invites
 router.get('/staff', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
         const stylist = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
         });
 
-        if (!stylist || !stylist.isSalonAdmin) {
-            res.status(403).json({ error: 'Access denied. Must be a salon admin.' });
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
             return;
         }
 
@@ -77,61 +79,76 @@ router.get('/staff', authenticateToken, requireRole('STYLIST'), async (req: Auth
             }
         });
 
-        res.json({ staff });
+        const invites = await prisma.invite.findMany({
+            where: { salonId: stylist.salonId!, used: false, expiresAt: { gt: new Date() } }
+        });
+
+        res.json({ staff, invites });
     } catch (error) {
         console.error('Staff list error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// POST /api/stylist/staff — add new staff members
+// POST /api/stylist/staff — invite new staff members
 router.post('/staff', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { name, email, password, phone } = req.body;
+        const { phone } = req.body;
+
+        if (!phone) {
+            res.status(400).json({ error: 'Phone number is required' });
+            return;
+        }
 
         const admin = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
         });
 
-        if (!admin || !admin.isSalonAdmin) {
+        if (!admin || !admin.isSalonAdmin || !admin.salonId) {
             res.status(403).json({ error: 'Access denied' });
             return;
         }
 
-        const existing = await prisma.user.findUnique({ where: { email } });
-        if (existing) {
-            res.status(409).json({ error: 'Email already registered' });
+        const existingUser = await prisma.user.findFirst({ where: { phone } });
+        if (existingUser) {
+            res.status(409).json({ error: 'Phone already registered to a user' });
             return;
         }
 
-        const hashedPassword = await bcrypt.hash(password, 12);
+        // Generate 6-digit OTP
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
-        await prisma.$transaction(async (tx) => {
-            const newUser = await tx.user.create({
-                data: {
-                    email,
-                    password: hashedPassword,
-                    name,
-                    role: 'STYLIST',
-                    phone: phone || null,
-                    city: 'Mumbai',
-                }
-            });
+        // Expire in 24 hours
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + 24);
 
-            await tx.stylist.create({
-                data: {
-                    userId: newUser.id,
-                    salonId: admin.salonId,
-                    isSalonAdmin: false,
-                    workStartTime: "09:00",
-                    workEndTime: "18:00",
-                    slotDurationMins: 30,
-                    onboardingCompleted: false
-                }
-            });
+        // Upsert invite
+        const invite = await prisma.invite.upsert({
+            where: { phone },
+            update: { otp, salonId: admin.salonId, expiresAt, used: false },
+            create: { phone, otp, salonId: admin.salonId, expiresAt }
         });
 
-        res.status(201).json({ message: 'Staff added successfully' });
+        // Dispatch SMS Notification
+        if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) {
+            try {
+                const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+                await client.messages.create({
+                    body: `You're invited to join GlowBook! Your Salon Code is ${otp}. Register here: http://localhost:3000/register`,
+                    from: process.env.TWILIO_PHONE_NUMBER,
+                    to: phone
+                });
+                console.log(`[Twilio] SMS successfully sent to ${phone}`);
+            } catch (err: any) {
+                console.error('[Twilio] Failed to send SMS:', err.message);
+                res.status(500).json({ error: 'Invite generated but Twilio failed to send SMS. Ensure your .env keys are correct.' });
+                return;
+            }
+        } else {
+            console.log(`[Twilio Mock] Sending SMS to ${phone}: "You're invited to GlowBook! Your Salon Code is ${otp}"`);
+        }
+
+        res.status(201).json({ message: 'Invited staff successfully (Check SMS/Logs for Salon Code)', invite });
     } catch (error) {
         console.error('Add staff error:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -166,15 +183,19 @@ router.delete('/staff/:id', authenticateToken, requireRole('STYLIST'), async (re
         }
 
         await prisma.$transaction(async (tx) => {
-            await tx.service.updateMany({
-                where: { stylistId: staffToDelete.id },
-                data: { stylistId: null }
+            await tx.service.deleteMany({
+                where: { stylistId: staffToDelete.id }
             });
 
-            await tx.booking.updateMany({
-                where: { stylistId: staffToDelete.id, status: { in: ['CONFIRMED', 'WALKIN'] } },
-                data: { status: 'CANCELLED' }
+            await tx.booking.deleteMany({
+                where: { stylistId: staffToDelete.id }
             });
+
+            if (staffToDelete.user.phone) {
+                await tx.invite.deleteMany({
+                    where: { phone: staffToDelete.user.phone }
+                });
+            }
 
             await tx.stylist.delete({ where: { id: staffToDelete.id } });
             await tx.user.delete({ where: { id: staffToDelete.userId } });
@@ -183,6 +204,35 @@ router.delete('/staff/:id', authenticateToken, requireRole('STYLIST'), async (re
         res.json({ message: 'Staff member removed' });
     } catch (error) {
         console.error('Remove staff error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// DELETE /api/stylist/invites/:id — Cancel a pending invite
+router.delete('/invites/:id', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const admin = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id },
+        });
+
+        if (!admin || !admin.isSalonAdmin) {
+            res.status(403).json({ error: 'Access denied' });
+            return;
+        }
+
+        const invite = await prisma.invite.findUnique({
+            where: { id: req.params.id }
+        });
+
+        if (!invite || invite.salonId !== admin.salonId) {
+            res.status(404).json({ error: 'Invite not found' });
+            return;
+        }
+
+        await prisma.invite.delete({ where: { id: req.params.id } });
+        res.json({ message: 'Invite removed' });
+    } catch (error) {
+        console.error('Remove invite error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

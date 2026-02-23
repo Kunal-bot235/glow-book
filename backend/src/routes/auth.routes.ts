@@ -140,7 +140,7 @@ const generateSaloonId = (): string => {
 // POST /api/auth/register
 router.post('/register', async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { email, password, name, role, phone, city, salonName, salonAddress, confirmJoinExisting } = req.body;
+        const { email, password, name, role, phone, city, salonName, salonAddress, otp } = req.body;
 
         if (!email || !password || !name || !role) {
             res.status(400).json({ error: 'Email, password, name, and role are required' });
@@ -149,8 +149,10 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
 
         if (role === 'STYLIST') {
             if (!salonName || !salonAddress) {
-                res.status(400).json({ error: 'Salon name and address are required for stylists' });
-                return;
+                if (!otp) {
+                    res.status(400).json({ error: 'Salon name and address are required to create a new salon, OR an OTP is required to join an existing salon' });
+                    return;
+                }
             }
         }
 
@@ -168,25 +170,36 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
         const hashedPassword = await bcrypt.hash(password, 12);
 
         // 🔥 Use transaction to ensure atomic creation
-        let requiresConfirmation = false;
-        let requiresConfirmationMessage = '';
         let matchedSalonId: string | null = null;
         let isSalonAdmin = false;
+        let usedInvite: any | null = null;
 
         if (role === 'STYLIST') {
-            const existingSalon = await prisma.salon.findFirst({
-                where: { name: salonName }
-            });
+            // Handle Invite/OTP Flow first
+            if (otp && phone) {
+                const invite = await prisma.invite.findFirst({
+                    where: { phone, otp, used: false, expiresAt: { gt: new Date() } }
+                });
 
-            if (existingSalon) {
-                if (!confirmJoinExisting) {
+                if (!invite) {
+                    res.status(400).json({ error: 'Invalid or expired OTP invite code' });
+                    return;
+                }
+
+                matchedSalonId = invite.salonId;
+                usedInvite = invite;
+            } else {
+                // Not an invite -> MUST create a brand new salon
+                const existingSalon = await prisma.salon.findFirst({
+                    where: { name: salonName, address: salonAddress }
+                });
+
+                if (existingSalon) {
                     res.status(409).json({
-                        requiresConfirmation: true,
-                        message: `Salon '${salonName}' already exists at ${existingSalon.address}. Confirm you are joining this salon?`
+                        error: `Salon with this name and address already exists. Please ask the salon admin to invite you from their dashboard.`
                     });
                     return;
                 }
-                matchedSalonId = existingSalon.id;
             }
         }
 
@@ -205,6 +218,7 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
             // ✅ If stylist, create stylist profile immediately
             if (role === 'STYLIST') {
                 if (!matchedSalonId) {
+                    // Creating brand new salon
                     const newSalon = await tx.salon.create({
                         data: {
                             name: salonName,
@@ -214,6 +228,12 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                     });
                     matchedSalonId = newSalon.id;
                     isSalonAdmin = true;
+                } else if (usedInvite) {
+                    // Consume the invite
+                    await tx.invite.update({
+                        where: { id: usedInvite.id },
+                        data: { used: true }
+                    });
                 }
 
                 await tx.stylist.create({
@@ -335,7 +355,7 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
                     salon: { select: { id: true, name: true, address: true } },
                 },
             });
-            
+
             if (stylistProfile) {
                 (user as any).isSalonAdmin = stylistProfile.isSalonAdmin;
                 (user as any).salonId = stylistProfile.salonId;
