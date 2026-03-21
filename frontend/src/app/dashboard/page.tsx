@@ -39,8 +39,30 @@ export default function DashboardPage() {
         if (!user) { router.push('/login'); return; }
         if (user.role !== 'STYLIST') { router.push('/salons'); return; }
         loadDashboard();
-    }, [user, authLoading]);
 
+        // Setup SSE for real-time updates
+        const token = localStorage.getItem('token');
+        let eventSource: EventSource | null = null;
+        if (token) {
+            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+            eventSource = new EventSource(`${apiUrl}/stylist/dashboard/stream?token=${token}`);
+
+            eventSource.addEventListener('dashboardUpdate', (e) => {
+                console.log('Real-time dashboard update received:', e.data);
+                loadDashboard();
+            });
+
+            eventSource.onerror = (err) => {
+                console.error('SSE Error:', err);
+            };
+        }
+
+        return () => {
+            if (eventSource) {
+                eventSource.close();
+            }
+        };
+    }, [user, authLoading]);
     const loadDashboard = async () => {
         try {
             const [dashData, svcData] = await Promise.all([
@@ -359,7 +381,7 @@ export default function DashboardPage() {
                     <div className="glass-card" style={{ padding: 24 }}>
                         <h3 style={{ fontWeight: 700, marginBottom: 16 }}>Add New Service</h3>
                         <form onSubmit={addService}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
                                 <div>
                                     <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Service Name</label>
                                     <input className="input-field" value={newService.name} onChange={e => setNewService(s => ({ ...s, name: e.target.value }))} placeholder="e.g. Hair Spa" required />
@@ -429,7 +451,7 @@ export default function DashboardPage() {
                                         {services.map(s => <option key={s.id} value={s.id}>{s.name} — ₹{s.price}</option>)}
                                     </select>
                                 </div>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12 }}>
                                     <div>
                                         <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Date</label>
                                         <input type="date" className="input-field" value={walkin.date} onChange={e => setWalkin(w => ({ ...w, date: e.target.value }))} />
@@ -470,9 +492,12 @@ export default function DashboardPage() {
                                     {member.isSalonAdmin ? (
                                         <span className="badge badge-purple">Admin</span>
                                     ) : (
-                                        <button className="btn-danger" onClick={() => removeStaff(member.id)} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
-                                            Remove
-                                        </button>
+                                        // only salon admins can remove other staff members
+                                        user?.isSalonAdmin ? (
+                                            <button className="btn-danger" onClick={() => removeStaff(member.id)} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
+                                                Remove
+                                            </button>
+                                        ) : null
                                     )}
                                 </div>
                             </div>

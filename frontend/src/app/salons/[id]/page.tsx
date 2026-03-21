@@ -11,7 +11,7 @@ interface Salon {
     stylists: any[]; services: any[];
 }
 
-interface Slot { startTime: string; endTime: string; status: 'available' | 'booked'; }
+interface Slot { startTime: string; endTime: string; status: 'available' | 'booked' | 'past'; }
 
 export default function SalonDetailPage() {
     const { user, loading: authLoading } = useAuth();
@@ -23,18 +23,22 @@ export default function SalonDetailPage() {
     const [loading, setLoading] = useState(true);
     const [step, setStep] = useState(1);
 
+    // Browse mode: service-first or stylist-first
+    const [browseMode, setBrowseMode] = useState<'service' | 'stylist'>('service');
+    const [browseStylist, setBrowseStylist] = useState<any>(null);
+
     // Step 1: Select service
     const [selectedService, setSelectedService] = useState<any>(null);
 
     // Step 2: Select slot
     const [selectedStylist, setSelectedStylist] = useState<any>(null);
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+    const [selectedDate, setSelectedDate] = useState('');
     const [slots, setSlots] = useState<Slot[]>([]);
     const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
     const [slotsLoading, setSlotsLoading] = useState(false);
 
-    // Step 3: Booking type
-    const [bookingType, setBookingType] = useState<'SAVER' | 'STANDARD' | 'PRIORITY'>('STANDARD');
+    // Step 3: Payment Method
+    const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'CARD' | 'WALLET'>('UPI');
     const [bookingLoading, setBookingLoading] = useState(false);
     const [bookingSuccess, setBookingSuccess] = useState(false);
     const [bookingError, setBookingError] = useState('');
@@ -71,13 +75,17 @@ export default function SalonDetailPage() {
         }
     };
 
-    const selectService = (service: any) => {
+    const selectService = (service: any, preselectedStylist?: any) => {
         setSelectedService(service);
-        // Find the stylist for this service
-        const stylist = salon?.stylists.find(s => s.id === service.stylistId) || salon?.stylists[0];
+        // Use preselected stylist from browse-by-stylist mode, or find from service
+        const stylist = preselectedStylist || salon?.stylists.find(s => s.id === service.stylistId) || salon?.stylists[0];
         setSelectedStylist(stylist);
         setStep(2);
-        if (stylist) loadSlots(stylist, selectedDate);
+        if (stylist && selectedDate) loadSlots(stylist, selectedDate);
+    };
+
+    const selectBrowseStylist = (stylist: any) => {
+        setBrowseStylist(stylist);
     };
 
     const handleDateChange = (date: string) => {
@@ -102,7 +110,7 @@ export default function SalonDetailPage() {
                 date: selectedDate,
                 startTime: selectedSlot.startTime,
                 endTime: selectedSlot.endTime,
-                type: bookingType,
+                paymentMethod,
             });
             setBookingSuccess(true);
         } catch (err: any) {
@@ -112,13 +120,11 @@ export default function SalonDetailPage() {
         }
     };
 
-    const priceMultiplier = bookingType === 'PRIORITY' ? 1.5 : bookingType === 'SAVER' ? 0.85 : 1.0;
-
     // Date options (next 7 days)
     const dateOptions = Array.from({ length: 7 }, (_, i) => {
         const d = new Date();
         d.setDate(d.getDate() + i);
-        return d.toISOString().split('T')[0];
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     });
 
     if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
@@ -138,10 +144,10 @@ export default function SalonDetailPage() {
                         📅 {selectedDate} &bull; 🕐 {selectedSlot?.startTime} - {selectedSlot?.endTime}
                     </p>
                     <p style={{ marginTop: 8 }}>
-                        <span className={`badge badge-${bookingType === 'PRIORITY' ? 'warning' : bookingType === 'SAVER' ? 'success' : 'purple'}`}>
-                            {bookingType}
+                        <span className="badge badge-purple">
+                            {paymentMethod === 'CARD' ? 'Credit Card' : paymentMethod === 'WALLET' ? 'Salon Wallet' : 'UPI'}
                         </span>
-                        &nbsp; ₹{(selectedService?.price * priceMultiplier).toFixed(0)}
+                        &nbsp; ₹{(selectedService?.price).toFixed(0)}
                     </p>
                     <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
                         <button className="btn-primary" onClick={() => router.push('/bookings')}>View My Bookings</button>
@@ -204,36 +210,122 @@ export default function SalonDetailPage() {
                 ))}
             </div>
 
-            {/* Step 1: Services */}
+            {/* Step 1: Browse Mode Toggle + Selection */}
             {step === 1 && (
                 <div className="fade-in">
-                    <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: 16 }}>Choose a Service</h2>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-                        {salon.services.map((svc: any) => (
-                            <div
-                                key={svc.id}
-                                className="glass-card"
-                                onClick={() => selectService(svc)}
-                                style={{ padding: 18, cursor: 'pointer' }}
+                    {/* Browse Mode Toggle */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+                        <h2 style={{ fontSize: '1.2rem', fontWeight: 700 }}>Browse by</h2>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                                className={`filter-chip ${browseMode === 'service' ? 'active' : ''}`}
+                                onClick={() => { setBrowseMode('service'); setBrowseStylist(null); }}
                             >
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                                    <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
-                                    <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>
-                                        {svc.category}
-                                    </span>
+                                ✂️ Service
+                            </button>
+                            <button
+                                className={`filter-chip ${browseMode === 'stylist' ? 'active' : ''}`}
+                                onClick={() => { setBrowseMode('stylist'); setBrowseStylist(null); }}
+                            >
+                                👤 Stylist
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Browse by Service */}
+                    {browseMode === 'service' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 14 }}>
+                            {salon.services.map((svc: any) => (
+                                <div
+                                    key={svc.id}
+                                    className="glass-card"
+                                    onClick={() => selectService(svc)}
+                                    style={{ padding: 18, cursor: 'pointer' }}
+                                >
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                                        <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
+                                        <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>
+                                            {svc.category}
+                                        </span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>⏱ {svc.durationMins} min</span>
+                                        <span style={{ color: 'var(--accent-primary)', fontWeight: 700, fontSize: '1.1rem' }}>₹{svc.price}</span>
+                                    </div>
+                                    {svc.stylistId && salon.stylists.find((st: any) => st.id === svc.stylistId) && (
+                                        <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: 6 }}>
+                                            by {salon.stylists.find((st: any) => st.id === svc.stylistId)?.user?.name}
+                                        </p>
+                                    )}
                                 </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>⏱ {svc.durationMins} min</span>
-                                    <span style={{ color: 'var(--accent-primary)', fontWeight: 700, fontSize: '1.1rem' }}>₹{svc.price}</span>
-                                </div>
-                                {svc.stylistId && salon.stylists.find((st: any) => st.id === svc.stylistId) && (
-                                    <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: 6 }}>
-                                        by {salon.stylists.find((st: any) => st.id === svc.stylistId)?.user?.name}
-                                    </p>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Browse by Stylist */}
+                    {browseMode === 'stylist' && !browseStylist && (
+                        <div>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 14 }}>Select a stylist to view their services</p>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
+                                {salon.stylists.map((stylist: any) => (
+                                    <div
+                                        key={stylist.id}
+                                        className="glass-card"
+                                        onClick={() => selectBrowseStylist(stylist)}
+                                        style={{ padding: 20, cursor: 'pointer', textAlign: 'center' }}
+                                    >
+                                        <div style={{ fontSize: 36, marginBottom: 8 }}>💇</div>
+                                        <h3 style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 4 }}>{stylist.user?.name}</h3>
+                                        {stylist.specialization && (
+                                            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{stylist.specialization}</p>
+                                        )}
+                                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: 6 }}>
+                                            {salon.services.filter((s: any) => s.stylistId === stylist.id).length} services
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Stylist selected — show their services */}
+                    {browseMode === 'stylist' && browseStylist && (
+                        <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                                <button className="btn-secondary" onClick={() => setBrowseStylist(null)} style={{ padding: '6px 14px', fontSize: '0.85rem' }}>
+                                    ← Back to Stylists
+                                </button>
+                                <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>Services by {browseStylist.user?.name}</span>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 14 }}>
+                                {salon.services.filter((s: any) => s.stylistId === browseStylist.id).length === 0 ? (
+                                    <div className="glass-card" style={{ padding: 30, textAlign: 'center' }}>
+                                        <p style={{ color: 'var(--text-muted)' }}>This stylist has no services listed yet.</p>
+                                    </div>
+                                ) : (
+                                    salon.services.filter((s: any) => s.stylistId === browseStylist.id).map((svc: any) => (
+                                        <div
+                                            key={svc.id}
+                                            className="glass-card"
+                                            onClick={() => selectService(svc, browseStylist)}
+                                            style={{ padding: 18, cursor: 'pointer' }}
+                                        >
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                                                <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
+                                                <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>
+                                                    {svc.category}
+                                                </span>
+                                            </div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>⏱ {svc.durationMins} min</span>
+                                                <span style={{ color: 'var(--accent-primary)', fontWeight: 700, fontSize: '1.1rem' }}>₹{svc.price}</span>
+                                            </div>
+                                        </div>
+                                    ))
                                 )}
                             </div>
-                        ))}
-                    </div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -309,6 +401,10 @@ export default function SalonDetailPage() {
                     {/* Slots grid */}
                     {slotsLoading ? (
                         <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><div className="spinner" /></div>
+                    ) : !selectedDate ? (
+                        <div className="glass-card" style={{ padding: 30, textAlign: 'center' }}>
+                            <p style={{ color: 'var(--text-muted)' }}>Please select a date to view available slots.</p>
+                        </div>
                     ) : slots.length === 0 ? (
                         <div className="glass-card" style={{ padding: 30, textAlign: 'center' }}>
                             <p style={{ color: 'var(--text-muted)' }}>No slots available for this date.</p>
@@ -322,13 +418,20 @@ export default function SalonDetailPage() {
                                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                                     <span style={{ width: 12, height: 12, borderRadius: 3, background: 'rgba(239, 68, 68, 0.3)', display: 'inline-block' }} /> Booked
                                 </span>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                    <span style={{ width: 12, height: 12, borderRadius: 3, background: 'rgba(107, 101, 128, 0.3)', display: 'inline-block' }} /> Past
+                                </span>
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 8 }}>
                                 {slots.map((slot, i) => (
                                     <button
                                         key={i}
-                                        disabled={slot.status === 'booked'}
-                                        className={slot.status === 'booked' ? 'slot-booked' : `slot-available ${selectedSlot?.startTime === slot.startTime ? 'selected' : ''}`}
+                                        disabled={slot.status === 'booked' || slot.status === 'past'}
+                                        className={
+                                            slot.status === 'booked' ? 'slot-booked'
+                                                : slot.status === 'past' ? 'slot-past'
+                                                    : `slot-available ${selectedSlot?.startTime === slot.startTime ? 'selected' : ''}`
+                                        }
                                         onClick={() => slot.status === 'available' && setSelectedSlot(slot)}
                                     >
                                         {slot.startTime}
@@ -361,7 +464,7 @@ export default function SalonDetailPage() {
                     {/* Summary */}
                     <div className="glass-card" style={{ padding: 20, marginBottom: 20 }}>
                         <h3 style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>Booking Summary</h3>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: '0.9rem' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, fontSize: '0.9rem' }}>
                             <div><span style={{ color: 'var(--text-muted)' }}>Service:</span> <strong>{selectedService.name}</strong></div>
                             <div><span style={{ color: 'var(--text-muted)' }}>Stylist:</span> <strong>{selectedStylist?.user?.name}</strong></div>
                             <div><span style={{ color: 'var(--text-muted)' }}>Date:</span> <strong>{selectedDate}</strong></div>
@@ -370,26 +473,22 @@ export default function SalonDetailPage() {
                         </div>
                     </div>
 
-                    {/* Booking type selection */}
-                    <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: 12 }}>Choose Booking Type</h3>
+                    {/* Payment type selection */}
+                    <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: 12 }}>Select Payment Method</h3>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 24 }}>
                         {([
-                            { type: 'SAVER', emoji: '💰', label: 'Saver', desc: 'Queue-based, flexible timing', discount: '15% off', multi: 0.85 },
-                            { type: 'STANDARD', emoji: '⭐', label: 'Standard', desc: 'Guaranteed time slot', discount: 'Regular price', multi: 1.0 },
-                            { type: 'PRIORITY', emoji: '⚡', label: 'Priority', desc: 'Premium fast confirmation', discount: '+50% premium', multi: 1.5 },
-                        ] as const).map(bt => (
+                            { id: 'UPI', emoji: '📱', label: 'UPI', desc: 'Google Pay, PhonePe, Paytm', color: 'purple' },
+                            { id: 'CARD', emoji: '💳', label: 'Credit/Debit Card', desc: 'Visa, Mastercard, RuPay', color: 'blue' },
+                            { id: 'WALLET', emoji: '🏦', label: 'Salon Wallet', desc: 'Pay using your salon balance', color: 'warning' },
+                        ] as const).map(pm => (
                             <div
-                                key={bt.type}
-                                className={`booking-type-card ${bookingType === bt.type ? 'selected' : ''}`}
-                                onClick={() => setBookingType(bt.type)}
+                                key={pm.id}
+                                className={`booking-type-card ${paymentMethod === pm.id ? 'selected' : ''}`}
+                                onClick={() => setPaymentMethod(pm.id)}
                             >
-                                <div style={{ fontSize: 24, marginBottom: 8 }}>{bt.emoji}</div>
-                                <h4 style={{ fontWeight: 700, marginBottom: 4 }}>{bt.label}</h4>
-                                <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 8 }}>{bt.desc}</p>
-                                <p style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>
-                                    ₹{(selectedService.price * bt.multi).toFixed(0)}
-                                </p>
-                                <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{bt.discount}</p>
+                                <div style={{ fontSize: 24, marginBottom: 8 }}>{pm.emoji}</div>
+                                <h4 style={{ fontWeight: 700, marginBottom: 4 }}>{pm.label}</h4>
+                                <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 8 }}>{pm.desc}</p>
                             </div>
                         ))}
                     </div>
@@ -408,11 +507,11 @@ export default function SalonDetailPage() {
                         </div>
                     )}
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
                         <div>
                             <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Total: </span>
                             <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--accent-primary)' }}>
-                                ₹{(selectedService.price * priceMultiplier).toFixed(0)}
+                                ₹{(selectedService.price).toFixed(0)}
                             </span>
                         </div>
                         <button className="btn-primary" onClick={confirmBooking} disabled={bookingLoading} style={{ padding: '14px 32px', fontSize: '1rem' }}>

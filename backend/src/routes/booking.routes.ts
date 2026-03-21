@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
 import { generateSlots } from '../lib/slots';
+import { notifyStylist } from '../lib/sse';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -42,7 +43,8 @@ router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
             stylist.workEndTime,
             duration,
             existingBookings,
-            30
+            stylist.slotDurationMins,
+            date as string
         );
 
         res.json({ slots, stylist: { workStartTime: stylist.workStartTime, workEndTime: stylist.workEndTime } });
@@ -55,30 +57,34 @@ router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
 // POST /api/bookings — create a booking (transactional, prevents double booking)
 router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { stylistId, serviceId, salonId, date, startTime, endTime, type } = req.body;
+        const { stylistId, serviceId, salonId, date, startTime, endTime, paymentMethod } = req.body;
 
         if (!stylistId || !serviceId || !salonId || !date || !startTime || !endTime) {
             res.status(400).json({ error: 'All booking fields are required' });
             return;
         }
 
-        const bookingType = type || 'STANDARD';
+        const method = paymentMethod || 'CASH';
         const service = await prisma.service.findUnique({ where: { id: serviceId } });
         if (!service) {
             res.status(404).json({ error: 'Service not found' });
             return;
         }
 
-        // Price multiplier based on booking type
-        const priceMultiplier = bookingType === 'PRIORITY' ? 1.5 : bookingType === 'SAVER' ? 0.85 : 1.0;
-        const totalPrice = Math.round(service.price * priceMultiplier * 100) / 100;
+        const totalPrice = service.price;
 
-        // Cancellation deadline: 2 hours before slot for STANDARD/PRIORITY, 4 hours for SAVER
-        const cancHours = bookingType === 'SAVER' ? 4 : 2;
-        const [h, m] = startTime.split(':').map(Number);
-        const slotDate = new Date(`${date}T${startTime}:00`);
-        slotDate.setHours(slotDate.getHours() - cancHours);
-        const cancellationDeadline = slotDate;
+        // Cancellation deadline: 2 hours before slot
+        const cancHours = 2;
+        const slotDate = new Date(`${date}T${startTime}:00+05:30`); // Assuming IST
+        const cancellationDeadline = new Date(slotDate.getTime());
+        cancellationDeadline.setHours(cancellationDeadline.getHours() - cancHours);
+
+        // Give a 15-minute grace period if booked very close to the slot
+        const now = new Date();
+        if (cancellationDeadline < now) {
+            const gracePeriod = new Date(now.getTime() + 15 * 60000);
+            cancellationDeadline.setTime(Math.min(gracePeriod.getTime(), slotDate.getTime() - 60000));
+        }
 
         // Use transaction to prevent double booking
         const booking = await prisma.$transaction(async (tx) => {
@@ -112,7 +118,7 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
                     date,
                     startTime,
                     endTime,
-                    type: bookingType,
+                    paymentMethod: method,
                     status: 'CONFIRMED',
                     totalPrice,
                     cancellationDeadline,
@@ -131,11 +137,12 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
             await prisma.notification.create({
                 data: {
                     userId: stylist.userId,
-                    message: `New ${bookingType} booking on ${date} at ${startTime} by ${req.user!.name}`,
+                    message: `New booking on ${date} at ${startTime} by ${req.user!.name}`,
                 },
             });
         }
 
+        notifyStylist(stylistId, 'dashboardUpdate', { type: 'NEW_BOOKING', bookingId: booking.id });
         res.status(201).json({ booking });
     } catch (error: any) {
         if (error.message === 'SLOT_CONFLICT') {
@@ -219,6 +226,7 @@ router.patch('/:id/cancel', authenticateToken, async (req: AuthRequest, res: Res
             },
         });
 
+        notifyStylist(booking.stylistId, 'dashboardUpdate', { type: 'BOOKING_CANCELLED', bookingId: updated.id });
         res.json({ booking: updated });
     } catch (error) {
         console.error('Cancel error:', error);

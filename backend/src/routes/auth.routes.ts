@@ -266,7 +266,8 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                 email: result.email,
                 name: result.name,
                 role: result.role,
-                city: result.city
+                city: result.city,
+                isSalonAdmin: role === 'STYLIST' ? isSalonAdmin : undefined,
             },
             token,
         });
@@ -307,13 +308,24 @@ router.post('/login', async (req: AuthRequest, res: Response): Promise<void> => 
             name: user.name,
         });
 
+        // If stylist, fetch isSalonAdmin
+        let isSalonAdmin: boolean | undefined;
+        if (user.role === 'STYLIST') {
+            const stylistProfile = await prisma.stylist.findUnique({
+                where: { userId: user.id },
+                select: { isSalonAdmin: true },
+            });
+            isSalonAdmin = stylistProfile?.isSalonAdmin ?? false;
+        }
+
         res.json({
             user: {
                 id: user.id,
                 email: user.email,
                 name: user.name,
                 role: user.role,
-                city: user.city
+                city: user.city,
+                isSalonAdmin,
             },
             token,
         });

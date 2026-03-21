@@ -1,7 +1,7 @@
 export interface TimeSlot {
     startTime: string;
     endTime: string;
-    status: 'available' | 'booked';
+    status: 'available' | 'booked' | 'past';
 }
 
 /**
@@ -39,13 +39,15 @@ function overlaps(
  * @param serviceDurationMins - Duration of the requested service in minutes
  * @param existingBookings - Array of { startTime, endTime } for confirmed bookings on the date
  * @param slotInterval - Interval between slot start times (default: 30 min)
+ * @param requestDate - The date for which slots are generated, e.g. "2026-03-15"
  */
 export function generateSlots(
     workStartTime: string,
     workEndTime: string,
     serviceDurationMins: number,
     existingBookings: { startTime: string; endTime: string }[],
-    slotInterval: number = 30
+    slotInterval: number = 30,
+    requestDate?: string
 ): TimeSlot[] {
     const workStart = timeToMinutes(workStartTime);
     const workEnd = timeToMinutes(workEndTime);
@@ -56,15 +58,30 @@ export function generateSlots(
         end: timeToMinutes(b.endTime),
     }));
 
+    // Determine if we need to mark past slots (use local time, not UTC)
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const isToday = requestDate === todayStr;
+    const currentMinutes = isToday ? now.getHours() * 60 + now.getMinutes() : -1;
+
     let current = workStart;
     while (current + serviceDurationMins <= workEnd) {
         const slotEnd = current + serviceDurationMins;
         const isBooked = bookedRanges.some(b => overlaps(current, slotEnd, b.start, b.end));
 
+        let status: 'available' | 'booked' | 'past';
+        if (isBooked) {
+            status = 'booked';
+        } else if (isToday && current <= currentMinutes) {
+            status = 'past';
+        } else {
+            status = 'available';
+        }
+
         slots.push({
             startTime: minutesToTime(current),
             endTime: minutesToTime(slotEnd),
-            status: isBooked ? 'booked' : 'available',
+            status,
         });
 
         current += slotInterval;

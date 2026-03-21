@@ -49,12 +49,6 @@ export default function BookingsPage() {
         WALKIN: 'badge-warning',
     };
 
-    const typeColor: Record<string, string> = {
-        SAVER: 'badge-success',
-        STANDARD: 'badge-purple',
-        PRIORITY: 'badge-warning',
-    };
-
     if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
 
     const upcoming = bookings.filter(b => b.status === 'CONFIRMED' && b.date >= new Date().toISOString().split('T')[0]);
@@ -94,7 +88,11 @@ export default function BookingsPage() {
                                                 </p>
                                             </div>
                                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                                <span className={`badge ${typeColor[b.type]}`}>{b.type}</span>
+                                                {b.paymentMethod && (
+                                                    <span className="badge badge-purple">
+                                                        {b.paymentMethod === 'CARD' ? 'Card' : b.paymentMethod === 'WALLET' ? 'Wallet' : 'UPI'}
+                                                    </span>
+                                                )}
                                                 <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
                                             </div>
                                         </div>
@@ -107,9 +105,10 @@ export default function BookingsPage() {
                                             </div>
                                             {b.status === 'CONFIRMED' && (
                                                 <button
-                                                    className="btn-danger"
+                                                    className={(!b.cancellationDeadline || new Date(b.cancellationDeadline) > new Date()) ? "btn-danger" : "btn-secondary"}
                                                     onClick={() => cancelBooking(b.id)}
-                                                    disabled={cancellingId === b.id}
+                                                    disabled={cancellingId === b.id || (b.cancellationDeadline && new Date(b.cancellationDeadline) <= new Date())}
+                                                    title={(b.cancellationDeadline && new Date(b.cancellationDeadline) <= new Date()) ? "Cancellation deadline has passed" : "Cancel Booking"}
                                                 >
                                                     {cancellingId === b.id ? 'Cancelling...' : 'Cancel'}
                                                 </button>
@@ -118,7 +117,7 @@ export default function BookingsPage() {
 
                                         {b.cancellationDeadline && (
                                             <p style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                                ⏰ Cancel before: {new Date(b.cancellationDeadline).toLocaleString()}
+                                                ⏰ Cancel before: {new Date(b.cancellationDeadline).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                                             </p>
                                         )}
                                     </div>

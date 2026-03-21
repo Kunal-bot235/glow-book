@@ -117,7 +117,7 @@ export default function SalonsPage() {
                     <p style={{ color: 'var(--text-secondary)' }}>No salons found. Try adjusting your filters.</p>
                 </div>
             ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350, 1fr))', gap: 20 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 20 }}>
                     {salons.map((salon, i) => (
                         <Link key={salon.id} href={`/salons/${salon.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                             <div

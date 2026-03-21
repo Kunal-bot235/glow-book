@@ -45,7 +45,7 @@ export const api = {
     getSalon: (id: string) => apiFetch(`/salons/${id}`),
 
     // Bookings
-    getSlots: (params: string) => apiFetch(`/bookings/slots?${params}`),
+    getSlots: (params: string) => apiFetch(`/bookings/slots?${params}&_t=${Date.now()}`),
     createBooking: (body: any) => apiFetch('/bookings', { method: 'POST', body: JSON.stringify(body) }),
     getMyBookings: () => apiFetch('/bookings/my'),
     cancelBooking: (id: string) => apiFetch(`/bookings/${id}/cancel`, { method: 'PATCH' }),

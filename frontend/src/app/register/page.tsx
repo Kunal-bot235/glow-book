@@ -9,7 +9,7 @@ import Link from 'next/link';
 export default function RegisterPage() {
     const { register, user } = useAuth();
     const router = useRouter();
-    const [form, setForm] = useState({ name: '', email: '', password: '', role: 'CUSTOMER', city: 'Mumbai', phone: '', salonName: '', salonAddress: '', otp: '' });
+    const [form, setForm] = useState({ name: '', email: '', password: '', role: 'CUSTOMER', city: 'Mumbai', phone: '', salonName: '', salonAddress: '', otp: '', salonCode: '' });
     const [hasInvite, setHasInvite] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -25,7 +25,7 @@ export default function RegisterPage() {
         if (hasInvite) {
             setForm(f => ({ ...f, salonName: '', salonAddress: '' }));
         } else {
-            setForm(f => ({ ...f, otp: '' }));
+            setForm(f => ({ ...f, otp: '', salonCode: '' }));
         }
     }, [hasInvite]);
 
@@ -84,8 +84,8 @@ export default function RegisterPage() {
     };
 
     return (
-        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-            <div className="glass-card fade-in" style={{ width: '100%', maxWidth: 440, padding: 40 }}>
+        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'min(20px, 5vw)' }}>
+            <div className="glass-card fade-in" style={{ width: '100%', maxWidth: 440, padding: 'clamp(24px, 5vw, 40px)' }}>
                 <div style={{ textAlign: 'center', marginBottom: 32 }}>
                     <span style={{ fontSize: 40 }}>✨</span>
                     <h1 className="gradient-text" style={{ fontSize: '2rem', fontWeight: 800, marginTop: 8 }}>
@@ -114,7 +114,7 @@ export default function RegisterPage() {
                     {/* Role Selection */}
                     <div style={{ marginBottom: 20 }}>
                         <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>I am a...</label>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
                             {(['CUSTOMER', 'STYLIST'] as const).map(role => (
                                 <button
                                     key={role}
@@ -177,7 +177,7 @@ export default function RegisterPage() {
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 24 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 24 }}>
                         <div>
                             <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>City</label>
                             <select
@@ -223,17 +223,29 @@ export default function RegisterPage() {
                             </div>
 
                             {hasInvite ? (
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>6-Digit Salon Code</label>
-                                    <input
-                                        className="input-field"
-                                        value={form.otp}
-                                        onChange={e => setForm(f => ({ ...f, otp: e.target.value }))}
-                                        placeholder="Enter Salon Code"
-                                        maxLength={6}
-                                        required
-                                    />
-                                    <p style={{ marginTop: 8, fontSize: '0.8rem', color: 'var(--text-muted)' }}>* Make sure the phone number above matches the one you were invited with.</p>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Saloon Join Code</label>
+                                        <input
+                                            className="input-field"
+                                            value={form.salonCode}
+                                            onChange={e => setForm(f => ({ ...f, salonCode: e.target.value }))}
+                                            placeholder="Enter Salon Code"
+                                            required
+                                        />
+                                    </div>
+                                    <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>— OR —</div>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>6-Digit SMS Code</label>
+                                        <input
+                                            className="input-field"
+                                            value={form.otp}
+                                            onChange={e => setForm(f => ({ ...f, otp: e.target.value }))}
+                                            placeholder="Enter SMS Invite Code"
+                                            maxLength={6}
+                                        />
+                                        <p style={{ marginTop: 8, fontSize: '0.8rem', color: 'var(--text-muted)' }}>* If using SMS code, ensure phone number above matches.</p>
+                                    </div>
                                 </div>
                             ) : (
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>

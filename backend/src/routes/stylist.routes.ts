@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
 import bcrypt from 'bcryptjs';
 import twilio from 'twilio';
+import { addSSEClient, notifyStylist } from '../lib/sse';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -30,7 +31,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             },
             orderBy: { startTime: 'asc' },
         });
-
+        
         const upcomingBookings = await prisma.booking.findMany({
             where: {
                 stylistId: stylist.id,
@@ -45,17 +46,107 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             take: 20,
         });
 
+        const upcomingEarnings = upcomingBookings.reduce((sum, b) => sum + Number(b.totalPrice), 0);
+
         const stats = {
             todayTotal: todayBookings.length,
             todayConfirmed: todayBookings.filter(b => b.status === 'CONFIRMED').length,
             todayCompleted: todayBookings.filter(b => b.status === 'COMPLETED').length,
             todayCancelled: todayBookings.filter(b => b.status === 'CANCELLED').length,
             upcomingCount: upcomingBookings.length,
+            upcomingEarnings: upcomingEarnings.toFixed(2),
         };
 
         res.json({ stylist, salon: stylist.salon, todayBookings, upcomingBookings, stats });
     } catch (error) {
         console.error('Dashboard error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// GET /api/stylist/dashboard/stream — real-time dashboard updates
+router.get('/dashboard/stream', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const stylist = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id }
+        });
+
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
+            return;
+        }
+
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.flushHeaders(); // flush headers to establish SSE
+
+        // Send an initial connected message
+        res.write(`data: ${JSON.stringify({ message: 'Connected' })}\n\n`);
+
+        addSSEClient(stylist.id, res);
+    } catch (error) {
+        console.error('SSE connection error:', error);
+        res.status(500).end();
+    }
+});
+
+// GET /api/stylist/salon-code — get salon's join code
+router.get('/salon-code', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const admin = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id },
+            include: { salon: true }
+        });
+
+        if (!admin || !admin.salon) {
+            res.status(404).json({ error: 'Salon not found' });
+            return;
+        }
+
+        res.json({ salonCode: admin.salon.salonCode });
+    } catch (error) {
+        console.error('Get salon code error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// POST /api/stylist/salon-code — update salon's join code
+router.post('/salon-code', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { code } = req.body;
+        if (!code) {
+            res.status(400).json({ error: 'Code is required' });
+            return;
+        }
+
+        const admin = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id },
+        });
+
+        if (!admin || !admin.isSalonAdmin || !admin.salonId) {
+            res.status(403).json({ error: 'Access denied' });
+            return;
+        }
+
+        // Check if code is already taken by another salon
+        const existing = await prisma.salon.findUnique({
+            where: { salonCode: code }
+        });
+
+        if (existing && existing.id !== admin.salonId) {
+            res.status(409).json({ error: 'This Salon Code is already taken' });
+            return;
+        }
+
+        const updated = await prisma.salon.update({
+            where: { id: admin.salonId },
+            data: { salonCode: code }
+        });
+
+        res.json({ message: 'Salon code updated successfully', salonCode: updated.salonCode });
+    } catch (error) {
+        console.error('Update salon code error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -378,6 +469,7 @@ router.post('/walkin', authenticateToken, requireRole('STYLIST'), async (req: Au
             });
         });
 
+        notifyStylist(stylist.id, 'dashboardUpdate', { type: 'WALKIN_ADDED', bookingId: booking.id });
         res.status(201).json({ booking });
     } catch (error: any) {
         if (error.message === 'SLOT_CONFLICT') {
@@ -430,6 +522,7 @@ router.patch('/bookings/:id/cancel', authenticateToken, requireRole('STYLIST'), 
             });
         }
 
+        notifyStylist(stylist.id, 'dashboardUpdate', { type: 'BOOKING_CANCELLED', bookingId: updated.id });
         res.json({ booking: updated });
     } catch (error) {
         console.error('Cancel booking error:', error);
@@ -463,6 +556,7 @@ router.patch('/bookings/:id/complete', authenticateToken, requireRole('STYLIST')
             data: { status: 'COMPLETED' },
         });
 
+        notifyStylist(stylist.id, 'dashboardUpdate', { type: 'BOOKING_COMPLETED', bookingId: updated.id });
         res.json({ booking: updated });
     } catch (error) {
         console.error('Complete booking error:', error);

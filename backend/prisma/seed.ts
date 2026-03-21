@@ -154,56 +154,56 @@ async function main() {
         prisma.booking.create({
             data: {
                 customerId: customer1.id, stylistId: stylist1.id, serviceId: services[0].id, salonId: salon1.id,
-                date: todayStr, startTime: '10:00', endTime: '10:30', type: 'STANDARD', status: 'CONFIRMED',
+                date: todayStr, startTime: '10:00', endTime: '10:30', paymentMethod: 'UPI', status: 'CONFIRMED',
                 totalPrice: 500, cancellationDeadline: new Date(`${todayStr}T08:00:00`),
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer2.id, stylistId: stylist1.id, serviceId: services[2].id, salonId: salon1.id,
-                date: todayStr, startTime: '11:00', endTime: '11:30', type: 'SAVER', status: 'CONFIRMED',
+                date: todayStr, startTime: '11:00', endTime: '11:30', paymentMethod: 'CARD', status: 'CONFIRMED',
                 totalPrice: 297.5, cancellationDeadline: new Date(`${todayStr}T07:00:00`),
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer1.id, stylistId: stylist3.id, serviceId: services[8].id, salonId: salon2.id,
-                date: todayStr, startTime: '09:00', endTime: '09:30', type: 'PRIORITY', status: 'CONFIRMED',
+                date: todayStr, startTime: '09:00', endTime: '09:30', paymentMethod: 'WALLET', status: 'CONFIRMED',
                 totalPrice: 450, cancellationDeadline: new Date(`${todayStr}T07:00:00`),
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer3.id, stylistId: stylist4.id, serviceId: services[12].id, salonId: salon3.id,
-                date: tomorrowStr, startTime: '10:00', endTime: '10:30', type: 'STANDARD', status: 'CONFIRMED',
+                date: tomorrowStr, startTime: '10:00', endTime: '10:30', paymentMethod: 'UPI', status: 'CONFIRMED',
                 totalPrice: 400, cancellationDeadline: new Date(`${tomorrowStr}T08:00:00`),
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer2.id, stylistId: stylist2.id, serviceId: services[4].id, salonId: salon1.id,
-                date: tomorrowStr, startTime: '14:00', endTime: '15:00', type: 'STANDARD', status: 'CONFIRMED',
+                date: tomorrowStr, startTime: '14:00', endTime: '15:00', paymentMethod: 'CARD', status: 'CONFIRMED',
                 totalPrice: 1500, cancellationDeadline: new Date(`${tomorrowStr}T12:00:00`),
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer1.id, stylistId: stylist5.id, serviceId: services[14].id, salonId: salon3.id,
-                date: dayAfterStr, startTime: '11:00', endTime: '11:45', type: 'PRIORITY', status: 'CONFIRMED',
+                date: dayAfterStr, startTime: '11:00', endTime: '11:45', paymentMethod: 'WALLET', status: 'CONFIRMED',
                 totalPrice: 900, cancellationDeadline: new Date(`${dayAfterStr}T09:00:00`),
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer3.id, stylistId: stylist1.id, serviceId: services[1].id, salonId: salon1.id,
-                date: todayStr, startTime: '14:00', endTime: '15:30', type: 'STANDARD', status: 'CANCELLED',
+                date: todayStr, startTime: '14:00', endTime: '15:30', paymentMethod: 'UPI', status: 'CANCELLED',
                 totalPrice: 2500,
             },
         }),
         prisma.booking.create({
             data: {
                 customerId: customer2.id, stylistId: stylist3.id, serviceId: services[10].id, salonId: salon2.id,
-                date: dayAfterStr, startTime: '13:00', endTime: '14:00', type: 'SAVER', status: 'CONFIRMED',
+                date: dayAfterStr, startTime: '13:00', endTime: '14:00', paymentMethod: 'WALLET', status: 'CONFIRMED',
                 totalPrice: 680, cancellationDeadline: new Date(`${dayAfterStr}T09:00:00`),
             },
         }),
