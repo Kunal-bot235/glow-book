@@ -5,6 +5,30 @@ import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
+// SVG Icons
+const CalendarIcon = () => (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+        <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+    </svg>
+);
+const CalendarSmIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+        <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+    </svg>
+);
+const ClockIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+    </svg>
+);
+const AlertIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+);
+
 export default function BookingsPage() {
     const { user, loading: authLoading } = useAuth();
     const router = useRouter();
@@ -19,14 +43,9 @@ export default function BookingsPage() {
     }, [user, authLoading]);
 
     const loadBookings = async () => {
-        try {
-            const data = await api.getMyBookings();
-            setBookings(data.bookings);
-        } catch (err) {
-            console.error(err);
-        } finally {
-            setLoading(false);
-        }
+        try { const data = await api.getMyBookings(); setBookings(data.bookings); }
+        catch (err) { console.error(err); }
+        finally { setLoading(false); }
     };
 
     const cancelBooking = async (id: string) => {
@@ -35,18 +54,12 @@ export default function BookingsPage() {
         try {
             await api.cancelBooking(id);
             setBookings(prev => prev.map(b => b.id === id ? { ...b, status: 'CANCELLED' } : b));
-        } catch (err: any) {
-            alert(err.message || 'Failed to cancel');
-        } finally {
-            setCancellingId(null);
-        }
+        } catch (err: any) { alert(err.message || 'Failed to cancel'); }
+        finally { setCancellingId(null); }
     };
 
     const statusColor: Record<string, string> = {
-        CONFIRMED: 'badge-success',
-        CANCELLED: 'badge-danger',
-        COMPLETED: 'badge-blue',
-        WALKIN: 'badge-warning',
+        CONFIRMED: 'badge-success', CANCELLED: 'badge-danger', COMPLETED: 'badge-blue', WALKIN: 'badge-warning',
     };
 
     if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
@@ -55,39 +68,44 @@ export default function BookingsPage() {
     const past = bookings.filter(b => b.status !== 'CONFIRMED' || b.date < new Date().toISOString().split('T')[0]);
 
     return (
-        <div className="container" style={{ paddingTop: 32, paddingBottom: 40 }}>
+        <div className="container" style={{ paddingTop: 36, paddingBottom: 48 }}>
             <div className="fade-in" style={{ marginBottom: 32 }}>
-                <h1 style={{ fontSize: '2rem', fontWeight: 800 }}>
-                    My <span className="gradient-text">Bookings</span>
+                <h1 style={{ fontSize: 'clamp(1.5rem,3vw,2rem)', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    My Bookings
                 </h1>
-                <p style={{ color: 'var(--text-secondary)', marginTop: 6 }}>Manage your salon appointments</p>
+                <p style={{ color: 'var(--text-secondary)', marginTop: 6, fontSize: '0.95rem' }}>
+                    Manage your salon appointments
+                </p>
             </div>
 
             {bookings.length === 0 ? (
-                <div className="glass-card" style={{ padding: 40, textAlign: 'center' }}>
-                    <p style={{ fontSize: 40, marginBottom: 12 }}>📅</p>
-                    <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>No bookings yet. Discover salons to book your first appointment!</p>
+                <div className="glass-card" style={{ padding: 56, textAlign: 'center' }}>
+                    <div style={{ color: 'var(--text-muted)', display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+                        <CalendarIcon />
+                    </div>
+                    <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>No bookings yet</p>
+                    <p style={{ color: 'var(--text-secondary)', marginBottom: 24, fontSize: '0.9rem' }}>
+                        Discover salons to book your first appointment!
+                    </p>
                     <button className="btn-primary" onClick={() => router.push('/salons')}>Browse Salons</button>
                 </div>
             ) : (
                 <>
                     {/* Upcoming */}
                     {upcoming.length > 0 && (
-                        <div style={{ marginBottom: 32 }}>
-                            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: 16, color: 'var(--text-secondary)' }}>
-                                Upcoming ({upcoming.length})
-                            </h2>
+                        <div style={{ marginBottom: 36 }}>
+                            <div className="section-heading">Upcoming ({upcoming.length})</div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                                 {upcoming.map((b, i) => (
-                                    <div key={b.id} className="glass-card fade-in" style={{ padding: 20, animationDelay: `${i * 0.05}s` }}>
+                                    <div key={b.id} className="glass-card fade-in" style={{ padding: 22, animationDelay: `${i * 0.05}s` }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
                                             <div>
-                                                <h3 style={{ fontWeight: 700, fontSize: '1.05rem', marginBottom: 4 }}>{b.service?.name}</h3>
-                                                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                                    at <strong>{b.salon?.name}</strong> with <strong>{b.stylist?.user?.name}</strong>
+                                                <h3 style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 4 }}>{b.service?.name}</h3>
+                                                <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
+                                                    at <strong>{b.salon?.name}</strong> · with <strong>{b.stylist?.user?.name}</strong>
                                                 </p>
                                             </div>
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                                                 {b.paymentMethod && (
                                                     <span className="badge badge-purple">
                                                         {b.paymentMethod === 'CARD' ? 'Card' : b.paymentMethod === 'WALLET' ? 'Wallet' : 'UPI'}
@@ -97,18 +115,22 @@ export default function BookingsPage() {
                                             </div>
                                         </div>
 
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 12 }}>
-                                            <div style={{ display: 'flex', gap: 20, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                                                <span>📅 {b.date}</span>
-                                                <span>🕐 {b.startTime} - {b.endTime}</span>
+                                        <div style={{
+                                            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                            marginTop: 16, flexWrap: 'wrap', gap: 12,
+                                            paddingTop: 14, borderTop: '1px solid var(--border-light)',
+                                        }}>
+                                            <div style={{ display: 'flex', gap: 18, fontSize: '0.85rem', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
+                                                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><CalendarSmIcon /> {b.date}</span>
+                                                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><ClockIcon /> {b.startTime} – {b.endTime}</span>
                                                 <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>₹{b.totalPrice}</span>
                                             </div>
                                             {b.status === 'CONFIRMED' && (
                                                 <button
-                                                    className={(!b.cancellationDeadline || new Date(b.cancellationDeadline) > new Date()) ? "btn-danger" : "btn-secondary"}
+                                                    className={(!b.cancellationDeadline || new Date(b.cancellationDeadline) > new Date()) ? 'btn-danger' : 'btn-secondary'}
                                                     onClick={() => cancelBooking(b.id)}
                                                     disabled={cancellingId === b.id || (b.cancellationDeadline && new Date(b.cancellationDeadline) <= new Date())}
-                                                    title={(b.cancellationDeadline && new Date(b.cancellationDeadline) <= new Date()) ? "Cancellation deadline has passed" : "Cancel Booking"}
+                                                    style={{ padding: '8px 18px', fontSize: '0.85rem' }}
                                                 >
                                                     {cancellingId === b.id ? 'Cancelling...' : 'Cancel'}
                                                 </button>
@@ -116,8 +138,9 @@ export default function BookingsPage() {
                                         </div>
 
                                         {b.cancellationDeadline && (
-                                            <p style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                                ⏰ Cancel before: {new Date(b.cancellationDeadline).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                                            <p style={{ marginTop: 10, fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                                <AlertIcon />
+                                                Cancel before: {new Date(b.cancellationDeadline).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                                             </p>
                                         )}
                                     </div>
@@ -126,24 +149,22 @@ export default function BookingsPage() {
                         </div>
                     )}
 
-                    {/* Past / Cancelled */}
+                    {/* Past & Cancelled */}
                     {past.length > 0 && (
                         <div>
-                            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: 16, color: 'var(--text-secondary)' }}>
-                                Past & Cancelled ({past.length})
-                            </h2>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                {past.map((b, i) => (
-                                    <div key={b.id} className="glass-card" style={{ padding: 18, opacity: 0.7 }}>
+                            <div className="section-heading">Past & Cancelled ({past.length})</div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {past.map((b) => (
+                                    <div key={b.id} className="glass-card" style={{ padding: '16px 20px', opacity: 0.72 }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                                             <div>
-                                                <span style={{ fontWeight: 600 }}>{b.service?.name}</span>
+                                                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{b.service?.name}</span>
                                                 <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginLeft: 8 }}>at {b.salon?.name}</span>
                                             </div>
-                                            <div style={{ display: 'flex', gap: 8 }}>
+                                            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                                                 <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
-                                                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{b.date} {b.startTime}</span>
-                                                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>₹{b.totalPrice}</span>
+                                                <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{b.date} · {b.startTime}</span>
+                                                <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>₹{b.totalPrice}</span>
                                             </div>
                                         </div>
                                     </div>

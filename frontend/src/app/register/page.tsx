@@ -1,10 +1,16 @@
 'use client';
 
-import { use, useState } from 'react';
+import { useState } from 'react';
 import { useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+
+const MapPinIcon = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+    </svg>
+);
 
 export default function RegisterPage() {
     const { register, user } = useAuth();
@@ -15,42 +21,25 @@ export default function RegisterPage() {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        if (user) {
-            router.push(user.role === 'CUSTOMER' ? '/salons' : '/dashboard');
-        }
+        if (user) { router.push(user.role === 'CUSTOMER' ? '/salons' : '/dashboard'); }
     }, [user, router]);
 
-    // Clear conflicting fields when toggling invite mode
     useEffect(() => {
-        if (hasInvite) {
-            setForm(f => ({ ...f, salonName: '', salonAddress: '' }));
-        } else {
-            setForm(f => ({ ...f, otp: '', salonCode: '' }));
-        }
+        if (hasInvite) { setForm(f => ({ ...f, salonName: '', salonAddress: '' })); }
+        else { setForm(f => ({ ...f, otp: '', salonCode: '' })); }
     }, [hasInvite]);
-
-
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setLoading(true);
         try {
-            // Scrub the payload to prevent sending conflicting fields to backend
             const payload = { ...form };
-            if (payload.role === 'CUSTOMER') {
-                payload.salonName = '';
-                payload.salonAddress = '';
-                payload.otp = '';
-            } else if (payload.role === 'STYLIST') {
-                if (hasInvite) {
-                    payload.salonName = '';
-                    payload.salonAddress = '';
-                } else {
-                    payload.otp = '';
-                }
+            if (payload.role === 'CUSTOMER') { payload.salonName = ''; payload.salonAddress = ''; payload.otp = ''; }
+            else if (payload.role === 'STYLIST') {
+                if (hasInvite) { payload.salonName = ''; payload.salonAddress = ''; }
+                else { payload.otp = ''; }
             }
-
             await register(payload);
             router.push(form.role === 'CUSTOMER' ? '/salons' : '/dashboard');
         } catch (err: any) {
@@ -61,246 +50,179 @@ export default function RegisterPage() {
     };
 
     const fetchLocation = () => {
-        if (!navigator.geolocation) {
-            alert('Geolocation is not supported by your browser');
-            return;
-        }
-
+        if (!navigator.geolocation) { alert('Geolocation is not supported by your browser'); return; }
         navigator.geolocation.getCurrentPosition(async (pos) => {
             try {
                 const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setForm(f => ({ ...f, salonAddress: data.display_name }));
-                } else {
-                    alert('Could not resolve address details. Please enter manually.');
-                }
-            } catch (err) {
-                alert('Network error while fetching address. Please enter manually.');
-            }
-        }, () => {
-            alert('Location access denied. Please enter address manually.');
-        });
+                if (res.ok) { const data = await res.json(); setForm(f => ({ ...f, salonAddress: data.display_name })); }
+                else { alert('Could not resolve address. Please enter manually.'); }
+            } catch { alert('Network error. Please enter manually.'); }
+        }, () => { alert('Location access denied. Please enter manually.'); });
     };
 
     return (
-        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'min(20px, 5vw)' }}>
-            <div className="glass-card fade-in" style={{ width: '100%', maxWidth: 440, padding: 'clamp(24px, 5vw, 40px)' }}>
-                <div style={{ textAlign: 'center', marginBottom: 32 }}>
-                    <span style={{ fontSize: 40 }}>✨</span>
-                    <h1 className="gradient-text" style={{ fontSize: '2rem', fontWeight: 800, marginTop: 8 }}>
-                        Join GlowBook
-                    </h1>
-                    <p style={{ color: 'var(--text-secondary)', marginTop: 8, fontSize: '0.9rem' }}>
-                        Create your account to get started
+        <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg-primary)' }}>
+            {/* Left image panel */}
+            <div className="reg-hero-panel" style={{
+                flex: 1,
+                background: `linear-gradient(160deg, rgba(181,72,91,0.85) 0%, rgba(100,30,44,0.9) 100%), url('https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?w=900&auto=format&fit=crop') center/cover no-repeat`,
+                display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '48px', color: 'white',
+            }}>
+                <div style={{ maxWidth: 380 }}>
+                    <h2 style={{ fontSize: '1.9rem', fontWeight: 800, lineHeight: 1.25, marginBottom: 12 }}>
+                        Join India&apos;s fastest growing salon network
+                    </h2>
+                    <p style={{ opacity: 0.85, lineHeight: 1.6 }}>
+                        Whether you&apos;re a customer or a salon owner, GlowBook makes beauty effortless.
                     </p>
                 </div>
+            </div>
 
-                <form onSubmit={handleSubmit}>
-                    {error && (
-                        <div style={{
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            borderRadius: 8,
-                            padding: '10px 14px',
-                            marginBottom: 16,
-                            color: '#ef4444',
-                            fontSize: '0.85rem',
-                        }}>
-                            {error}
-                        </div>
-                    )}
+            {/* Right form panel */}
+            <div style={{
+                width: '100%', maxWidth: 520, display: 'flex',
+                alignItems: 'flex-start', justifyContent: 'center',
+                padding: 'clamp(24px,5vw,48px)', background: 'white', overflowY: 'auto',
+            }}>
+                <div style={{ width: '100%', maxWidth: 420, paddingTop: 24, paddingBottom: 24 }}>
+                    <h1 style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
+                        Create your account
+                    </h1>
+                    <p style={{ color: 'var(--text-secondary)', marginBottom: 28, fontSize: '0.95rem' }}>
+                        Get started with GlowBook today
+                    </p>
 
-                    {/* Role Selection */}
-                    <div style={{ marginBottom: 20 }}>
-                        <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>I am a...</label>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-                            {(['CUSTOMER', 'STYLIST'] as const).map(role => (
-                                <button
-                                    key={role}
-                                    type="button"
-                                    onClick={() => {
-                                        setForm(f => ({ ...f, role }));
-                                        setHasInvite(false); // Reset invite toggle when switching roles
-                                    }}
-                                    style={{
-                                        padding: '14px 16px',
-                                        borderRadius: 'var(--radius)',
-                                        border: form.role === role ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                                        background: form.role === role ? 'rgba(168, 85, 247, 0.1)' : 'transparent',
-                                        color: form.role === role ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                        cursor: 'pointer',
-                                        fontWeight: 600,
-                                        fontSize: '0.9rem',
-                                        transition: 'all 0.2s',
-                                    }}
-                                >
-                                    {role === 'CUSTOMER' ? '👤 Customer' : '💇 Stylist'}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <form onSubmit={handleSubmit}>
+                        {error && (
+                            <div style={{
+                                background: 'var(--danger-light)', border: '1px solid rgba(220,38,38,0.2)',
+                                borderRadius: 8, padding: '10px 14px', marginBottom: 16,
+                                color: 'var(--danger)', fontSize: '0.85rem',
+                            }}>{error}</div>
+                        )}
 
-                    <div style={{ marginBottom: 16 }}>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Full Name</label>
-                        <input
-                            className="input-field"
-                            value={form.name}
-                            onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                            placeholder="John Doe"
-                            required
-                        />
-                    </div>
-
-                    <div style={{ marginBottom: 16 }}>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Email</label>
-                        <input
-                            type="email"
-                            className="input-field"
-                            value={form.email}
-                            onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                            placeholder="you@example.com"
-                            required
-                        />
-                    </div>
-
-                    <div style={{ marginBottom: 16 }}>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Password</label>
-                        <input
-                            type="password"
-                            className="input-field"
-                            value={form.password}
-                            onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                            placeholder="Min 6 characters"
-                            minLength={6}
-                            required
-                        />
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 24 }}>
-                        <div>
-                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>City</label>
-                            <select
-                                className="select-field"
-                                value={form.city}
-                                onChange={e => setForm(f => ({ ...f, city: e.target.value }))}
-                            >
-                                <option value="Mumbai">Mumbai</option>
-                                <option value="Delhi">Delhi</option>
-                                <option value="Bangalore">Bangalore</option>
-                                <option value="Chennai">Chennai</option>
-                                <option value="Hyderabad">Hyderabad</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                                Phone {form.role === 'STYLIST' && hasInvite ? '*' : '(optional)'}
-                            </label>
-                            <input
-                                type="tel"
-                                className="input-field"
-                                value={form.phone}
-                                onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-                                placeholder="+91..."
-                                required={form.role === 'STYLIST' && hasInvite}
-                            />
-                        </div>
-                    </div>
-
-                    {form.role === 'STYLIST' && (
-                        <div style={{ marginBottom: 24, padding: 16, background: 'rgba(255, 255, 255, 0.05)', borderRadius: 12 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                                <input
-                                    type="checkbox"
-                                    id="hasInvite"
-                                    checked={hasInvite}
-                                    onChange={(e) => setHasInvite(e.target.checked)}
-                                    style={{ width: 16, height: 16, accentColor: 'var(--accent-primary)' }}
-                                />
-                                <label htmlFor="hasInvite" style={{ fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
-                                    I have an invite code from a salon admin
-                                </label>
+                        {/* Role Selection */}
+                        <div style={{ marginBottom: 20 }}>
+                            <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>I am a...</label>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                {(['CUSTOMER', 'STYLIST'] as const).map(role => (
+                                    <button
+                                        key={role}
+                                        type="button"
+                                        onClick={() => { setForm(f => ({ ...f, role })); setHasInvite(false); }}
+                                        style={{
+                                            padding: '13px 16px', borderRadius: 10,
+                                            border: form.role === role ? '2px solid var(--accent-primary)' : '1.5px solid var(--border-color)',
+                                            background: form.role === role ? 'var(--accent-light)' : 'white',
+                                            color: form.role === role ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                            cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem',
+                                            transition: 'all 0.2s', fontFamily: 'inherit',
+                                        }}
+                                    >
+                                        {role === 'CUSTOMER' ? 'Customer' : 'Salon / Stylist'}
+                                    </button>
+                                ))}
                             </div>
-
-                            {hasInvite ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Saloon Join Code</label>
-                                        <input
-                                            className="input-field"
-                                            value={form.salonCode}
-                                            onChange={e => setForm(f => ({ ...f, salonCode: e.target.value }))}
-                                            placeholder="Enter Salon Code"
-                                            required
-                                        />
-                                    </div>
-                                    <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>— OR —</div>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>6-Digit SMS Code</label>
-                                        <input
-                                            className="input-field"
-                                            value={form.otp}
-                                            onChange={e => setForm(f => ({ ...f, otp: e.target.value }))}
-                                            placeholder="Enter SMS Invite Code"
-                                            maxLength={6}
-                                        />
-                                        <p style={{ marginTop: 8, fontSize: '0.8rem', color: 'var(--text-muted)' }}>* If using SMS code, ensure phone number above matches.</p>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>New Salon Name</label>
-                                        <input
-                                            className="input-field"
-                                            value={form.salonName}
-                                            onChange={e => setForm(f => ({ ...f, salonName: e.target.value }))}
-                                            placeholder="e.g. Glow Up"
-                                            required={!hasInvite}
-                                        />
-                                    </div>
-                                    <div style={{ position: 'relative' }}>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Salon Address</label>
-                                        <input
-                                            className="input-field"
-                                            value={form.salonAddress}
-                                            onChange={e => setForm(f => ({ ...f, salonAddress: e.target.value }))}
-                                            placeholder="e.g. 123 Main St"
-                                            required={!hasInvite}
-                                            style={{ paddingRight: 40 }}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={fetchLocation}
-                                            title="Detect Location"
-                                            style={{
-                                                position: 'absolute', right: 10, top: 32, background: 'transparent',
-                                                border: 'none', fontSize: '1.2rem', cursor: 'pointer', padding: 4
-                                            }}
-                                        >
-                                            📍
-                                        </button>
-                                    </div>
-                                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>* You will be the Salon Admin for this new salon.</p>
-                                </div>
-                            )}
                         </div>
-                    )}
 
-                    <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
-                        {loading ? 'Creating Account...' : 'Create Account'}
-                    </button>
-                </form>
+                        <div style={{ marginBottom: 14 }}>
+                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Full Name</label>
+                            <input className="input-field" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="John Doe" required />
+                        </div>
+                        <div style={{ marginBottom: 14 }}>
+                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Email</label>
+                            <input type="email" className="input-field" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="you@example.com" required />
+                        </div>
+                        <div style={{ marginBottom: 14 }}>
+                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Password</label>
+                            <input type="password" className="input-field" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Min 6 characters" minLength={6} required />
+                        </div>
 
-                <div style={{ textAlign: 'center', marginTop: 24 }}>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                        Already have an account?{' '}
-                        <Link href="/login" style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}>Sign In</Link>
-                    </span>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+                            <div>
+                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>City</label>
+                                <select className="select-field" value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))}>
+                                    <option value="Mumbai">Mumbai</option>
+                                    <option value="Delhi">Delhi</option>
+                                    <option value="Bangalore">Bangalore</option>
+                                    <option value="Chennai">Chennai</option>
+                                    <option value="Hyderabad">Hyderabad</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                    Phone {form.role === 'STYLIST' && hasInvite ? '*' : '(optional)'}
+                                </label>
+                                <input type="tel" className="input-field" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91..." required={form.role === 'STYLIST' && hasInvite} />
+                            </div>
+                        </div>
+
+                        {form.role === 'STYLIST' && (
+                            <div style={{ marginBottom: 20, padding: 16, background: 'var(--bg-secondary)', borderRadius: 12, border: '1px solid var(--border-color)' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: hasInvite ? 16 : 0 }}>
+                                    <input
+                                        type="checkbox" id="hasInvite" checked={hasInvite}
+                                        onChange={e => setHasInvite(e.target.checked)}
+                                        style={{ width: 16, height: 16, accentColor: 'var(--accent-primary)' }}
+                                    />
+                                    <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                                        I have an invite code from a salon
+                                    </span>
+                                </label>
+
+                                {hasInvite ? (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Salon Join Code</label>
+                                            <input className="input-field" value={form.salonCode} onChange={e => setForm(f => ({ ...f, salonCode: e.target.value }))} placeholder="Enter Salon Code" required />
+                                        </div>
+                                        <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>— OR —</div>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>6-Digit SMS Code</label>
+                                            <input className="input-field" value={form.otp} onChange={e => setForm(f => ({ ...f, otp: e.target.value }))} placeholder="Enter SMS Invite Code" maxLength={6} />
+                                            <p style={{ marginTop: 6, fontSize: '0.78rem', color: 'var(--text-muted)' }}>* Phone number above must match if using SMS code.</p>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>New Salon Name</label>
+                                            <input className="input-field" value={form.salonName} onChange={e => setForm(f => ({ ...f, salonName: e.target.value }))} placeholder="e.g. Glow Up Salon" required={!hasInvite} />
+                                        </div>
+                                        <div style={{ position: 'relative' }}>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Salon Address</label>
+                                            <input className="input-field" value={form.salonAddress} onChange={e => setForm(f => ({ ...f, salonAddress: e.target.value }))} placeholder="e.g. 123 MG Road, Bangalore" required={!hasInvite} style={{ paddingRight: 42 }} />
+                                            <button type="button" onClick={fetchLocation} title="Detect my location" style={{
+                                                position: 'absolute', right: 10, top: 34, background: 'transparent',
+                                                border: 'none', cursor: 'pointer', padding: 4, color: 'var(--accent-primary)',
+                                                display: 'flex', alignItems: 'center',
+                                            }}>
+                                                <MapPinIcon />
+                                            </button>
+                                        </div>
+                                        <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>* You will be the Salon Admin for this new salon.</p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', padding: '13px 24px', fontSize: '1rem' }}>
+                            {loading ? 'Creating Account...' : 'Create Account'}
+                        </button>
+                    </form>
+
+                    <div style={{ textAlign: 'center', marginTop: 20 }}>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.87rem' }}>
+                            Already have an account?{' '}
+                            <Link href="/login" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 600 }}>Sign In</Link>
+                        </span>
+                    </div>
                 </div>
             </div>
+
+            <style jsx>{`
+                @media (max-width: 768px) { .reg-hero-panel { display: none !important; } }
+            `}</style>
         </div>
     );
 }
-
-

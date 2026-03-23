@@ -1,9 +1,23 @@
 'use client';
 
-import { use, useState,useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+
+const ScissorsLogo = () => (
+    <div style={{
+        width: 52, height: 52, background: 'var(--accent-primary)',
+        borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        margin: '0 auto 16px', boxShadow: '0 4px 14px rgba(181,72,91,0.3)',
+    }}>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
+            <line x1="20" y1="4" x2="8.12" y2="15.88" /><line x1="14.47" y1="14.48" x2="20" y2="20" />
+            <line x1="8.12" y1="8.12" x2="12" y2="12" />
+        </svg>
+    </div>
+);
 
 export default function LoginPage() {
     const { login, user } = useAuth();
@@ -34,84 +48,147 @@ export default function LoginPage() {
     };
 
     return (
-        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'min(20px, 5vw)' }}>
-            <div className="glass-card fade-in" style={{ width: '100%', maxWidth: 440, padding: 'clamp(24px, 5vw, 40px)' }}>
-                <div style={{ textAlign: 'center', marginBottom: 32 }}>
-                    <span style={{ fontSize: 40 }}>✨</span>
-                    <h1 className="gradient-text" style={{ fontSize: '2rem', fontWeight: 800, marginTop: 8 }}>
-                        Welcome Back
-                    </h1>
-                    <p style={{ color: 'var(--text-secondary)', marginTop: 8, fontSize: '0.9rem' }}>
-                        Sign in to your GlowBook account
-                    </p>
-                </div>
-
-                <form onSubmit={handleSubmit}>
-                    {error && (
-                        <div style={{
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            borderRadius: 8,
-                            padding: '10px 14px',
-                            marginBottom: 16,
-                            color: '#ef4444',
-                            fontSize: '0.85rem',
-                        }}>
-                            {error}
-                        </div>
-                    )}
-
+        <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg-primary)' }}>
+            {/* Left panel — salon image */}
+            <div className="login-hero-panel" style={{
+                flex: 1,
+                background: `linear-gradient(160deg, rgba(181,72,91,0.85) 0%, rgba(100,30,44,0.9) 100%), url('https://images.unsplash.com/photo-1560066984-138daaa7d936?w=900&auto=format&fit=crop') center/cover no-repeat`,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'flex-end',
+                padding: '48px',
+                color: 'white',
+            }}>
+                <div style={{ maxWidth: 420 }}>
                     <div style={{ marginBottom: 16 }}>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Email</label>
-                        <input
-                            type="email"
-                            className="input-field"
-                            value={email}
-                            onChange={e => setEmail(e.target.value)}
-                            placeholder="you@example.com"
-                            required
-                        />
+                        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
+                            <line x1="20" y1="4" x2="8.12" y2="15.88" /><line x1="14.47" y1="14.48" x2="20" y2="20" />
+                            <line x1="8.12" y1="8.12" x2="12" y2="12" />
+                        </svg>
                     </div>
-
-                    <div style={{ marginBottom: 24 }}>
-                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Password</label>
-                        <input
-                            type="password"
-                            className="input-field"
-                            value={password}
-                            onChange={e => setPassword(e.target.value)}
-                            placeholder="Enter your password"
-                            required
-                        />
-                    </div>
-
-                    <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
-                        {loading ? 'Signing in...' : 'Sign In'}
-                    </button>
-                </form>
-
-                <div style={{ textAlign: 'center', marginTop: 24 }}>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                        Don&apos;t have an account?{' '}
-                        <Link href="/register" style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}>Sign Up</Link>
-                    </span>
-                </div>
-
-                <div style={{
-                    marginTop: 24,
-                    padding: 16,
-                    background: 'rgba(168, 85, 247, 0.05)',
-                    borderRadius: 8,
-                    border: '1px solid rgba(168, 85, 247, 0.15)',
-                }}>
-                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 8 }}>Demo Accounts:</p>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                        <div>👤 Customer: <code>priya@example.com</code></div>
-                        <div>💇 Stylist: <code>vikram@example.com</code></div>
-                        <div>🔑 Password: <code>password123</code></div>
+                    <h2 style={{ fontSize: '2rem', fontWeight: 800, lineHeight: 1.2, marginBottom: 12 }}>
+                        Book your perfect salon experience
+                    </h2>
+                    <p style={{ fontSize: '1rem', opacity: 0.85, lineHeight: 1.6 }}>
+                        Discover top salons and parlours near you. Book in seconds, look your best.
+                    </p>
+                    <div style={{ display: 'flex', gap: 20, marginTop: 32, flexWrap: 'wrap' }}>
+                        {[['500+', 'Salons'], ['50K+', 'Bookings'], ['4.8', 'Avg Rating']].map(([val, lbl]) => (
+                            <div key={lbl}>
+                                <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>{val}</div>
+                                <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>{lbl}</div>
+                            </div>
+                        ))}
                     </div>
                 </div>
             </div>
+
+            {/* Right panel — login form */}
+            <div style={{
+                width: '100%',
+                maxWidth: 480,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 'clamp(24px, 5vw, 56px)',
+                background: 'white',
+            }}>
+                <div style={{ width: '100%', maxWidth: 380 }}>
+                    <div className="login-hero-hide">
+                        <ScissorsLogo />
+                    </div>
+                    <div style={{ display: 'none' }} className="login-branding-show">
+                        <div style={{ marginBottom: 8 }}>
+                            <span style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                                Glow<span style={{ color: 'var(--accent-primary)' }}>Book</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 6 }}>
+                        Welcome back
+                    </h1>
+                    <p style={{ color: 'var(--text-secondary)', marginBottom: 28, fontSize: '0.95rem' }}>
+                        Sign in to your GlowBook account
+                    </p>
+
+                    <form onSubmit={handleSubmit}>
+                        {error && (
+                            <div style={{
+                                background: 'var(--danger-light)', border: '1px solid rgba(220,38,38,0.2)',
+                                borderRadius: 8, padding: '10px 14px', marginBottom: 16,
+                                color: 'var(--danger)', fontSize: '0.85rem',
+                            }}>
+                                {error}
+                            </div>
+                        )}
+
+                        <div style={{ marginBottom: 16 }}>
+                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                Email address
+                            </label>
+                            <input
+                                type="email"
+                                className="input-field"
+                                value={email}
+                                onChange={e => setEmail(e.target.value)}
+                                placeholder="you@example.com"
+                                required
+                            />
+                        </div>
+
+                        <div style={{ marginBottom: 24 }}>
+                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                Password
+                            </label>
+                            <input
+                                type="password"
+                                className="input-field"
+                                value={password}
+                                onChange={e => setPassword(e.target.value)}
+                                placeholder="Enter your password"
+                                required
+                            />
+                        </div>
+
+                        <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', padding: '13px 24px', fontSize: '1rem' }}>
+                            {loading ? 'Signing in...' : 'Sign In'}
+                        </button>
+                    </form>
+
+                    <div style={{ textAlign: 'center', marginTop: 20 }}>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.87rem' }}>
+                            Don&apos;t have an account?{' '}
+                            <Link href="/register" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 600 }}>Create account</Link>
+                        </span>
+                    </div>
+
+                    <div style={{
+                        marginTop: 28, padding: '14px 16px',
+                        background: 'var(--bg-secondary)', borderRadius: 10,
+                        border: '1px solid var(--border-color)',
+                    }}>
+                        <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Demo Accounts</p>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
+                            <div>Customer: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>priya@example.com</code></div>
+                            <div>Stylist: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>vikram@example.com</code></div>
+                            <div>Password: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>password123</code></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <style jsx>{`
+                @media (max-width: 768px) {
+                    .login-hero-panel { display: none !important; }
+                    .login-hero-hide { display: block !important; }
+                    .login-branding-show { display: block !important; }
+                }
+                @media (min-width: 769px) {
+                    .login-hero-hide { display: none !important; }
+                }
+            `}</style>
         </div>
     );
 }

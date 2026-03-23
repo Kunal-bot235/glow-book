@@ -6,6 +6,45 @@ import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
+// SVG Icons
+const SearchIcon = () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+);
+const MapPinIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+    </svg>
+);
+const UserIcon = () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+    </svg>
+);
+const ScissorsIcon = () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+        <line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/>
+        <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+    </svg>
+);
+const PriceIcon = () => (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+    </svg>
+);
+
+// Salon cover images (open-source Unsplash)
+const SALON_IMAGES = [
+    'https://images.unsplash.com/photo-1560066984-138daaa7d936?w=600&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?w=600&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=600&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=600&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?w=600&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1470259078422-826894b933aa?w=600&auto=format&fit=crop',
+];
+
 export default function SalonsPage() {
     const { user, loading: authLoading } = useAuth();
     const router = useRouter();
@@ -33,146 +72,155 @@ export default function SalonsPage() {
             if (filters.forKids) params.set('forKids', 'true');
             const data = await api.getSalons(params.toString());
             setSalons(data.salons);
-        } catch (err) {
-            console.error(err);
-        } finally {
-            setLoading(false);
-        }
+        } catch (err) { console.error(err); }
+        finally { setLoading(false); }
     };
 
-    const toggleFilter = (key: 'forMen' | 'forWomen' | 'forKids') => {
-        setFilters(f => ({ ...f, [key]: !f[key] }));
-    };
+    const toggleFilter = (key: 'forMen' | 'forWomen' | 'forKids') => setFilters(f => ({ ...f, [key]: !f[key] }));
 
-    useEffect(() => {
-        if (!authLoading && user) fetchSalons();
-    }, [filters]);
-
-    const renderStars = (rating: number) => {
-        const full = Math.floor(rating);
-        const half = rating % 1 >= 0.5;
-        return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - (half ? 1 : 0));
-    };
+    useEffect(() => { if (!authLoading && user) fetchSalons(); }, [filters]);
 
     if (authLoading || !user) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
 
     return (
-        <div className="container" style={{ paddingTop: 32, paddingBottom: 40 }}>
-            {/* Header */}
-            <div className="fade-in" style={{ marginBottom: 32 }}>
-                <h1 style={{ fontSize: '2rem', fontWeight: 800 }}>
-                    Discover <span className="gradient-text">Salons</span>
+        <div>
+            {/* Hero Banner */}
+            <div style={{
+                background: `linear-gradient(160deg, rgba(181,72,91,0.88) 0%, rgba(100,30,44,0.92) 100%), url('https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=1400&auto=format&fit=crop') center/cover no-repeat`,
+                padding: '52px 20px',
+                color: 'white',
+                textAlign: 'center',
+            }}>
+                <h1 style={{ fontSize: 'clamp(1.6rem, 4vw, 2.4rem)', fontWeight: 800, marginBottom: 10, letterSpacing: '-0.5px' }}>
+                    Discover Top Salons Near You
                 </h1>
-                <p style={{ color: 'var(--text-secondary)', marginTop: 6, fontSize: '0.95rem' }}>
-                    Find and book the best beauty services near you
+                <p style={{ fontSize: '1rem', opacity: 0.88, marginBottom: 28 }}>
+                    Book your next beauty appointment in seconds
                 </p>
-            </div>
 
-            {/* Search & Filters */}
-            <div className="fade-in" style={{ display: 'flex', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 200 }}>
-                    <input
-                        className="input-field"
-                        placeholder="Search salons..."
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        onKeyDown={e => e.key === 'Enter' && fetchSalons()}
-                    />
+                {/* Search bar */}
+                <div style={{
+                    maxWidth: 640, margin: '0 auto',
+                    display: 'flex', gap: 10, alignItems: 'stretch', flexWrap: 'wrap',
+                }}>
+                    <div style={{ flex: 1, minWidth: 200, position: 'relative', display: 'flex', alignItems: 'center' }}>
+                        <div style={{ position: 'absolute', left: 12, color: '#999', pointerEvents: 'none', display: 'flex', alignItems: 'center' }}>
+                            <SearchIcon />
+                        </div>
+                        <input
+                            className="input-field"
+                            style={{ paddingLeft: 40, background: 'white' }}
+                            placeholder="Search salons by name..."
+                            value={search}
+                            onChange={e => setSearch(e.target.value)}
+                            onKeyDown={e => e.key === 'Enter' && fetchSalons()}
+                        />
+                    </div>
+                    <select
+                        className="select-field"
+                        style={{ width: 148, background: 'white' }}
+                        value={city}
+                        onChange={e => { setCity(e.target.value); fetchSalons(e.target.value); }}
+                    >
+                        <option value="">All Cities</option>
+                        <option value="Mumbai">Mumbai</option>
+                        <option value="Delhi">Delhi</option>
+                        <option value="Bangalore">Bangalore</option>
+                        <option value="Chennai">Chennai</option>
+                        <option value="Hyderabad">Hyderabad</option>
+                    </select>
+                    <button className="btn-primary" onClick={() => fetchSalons()} style={{ padding: '11px 22px', whiteSpace: 'nowrap' }}>
+                        Search
+                    </button>
                 </div>
-                <select
-                    className="select-field"
-                    style={{ width: 160 }}
-                    value={city}
-                    onChange={e => { setCity(e.target.value); fetchSalons(e.target.value); }}
-                >
-                    <option value="">All Cities</option>
-                    <option value="Mumbai">Mumbai</option>
-                    <option value="Delhi">Delhi</option>
-                    <option value="Bangalore">Bangalore</option>
-                </select>
-                <button className="btn-primary" onClick={() => fetchSalons()} style={{ padding: '12px 20px' }}>
-                    Search
-                </button>
             </div>
 
-            {/* Filter Chips */}
-            <div style={{ display: 'flex', gap: 8, marginBottom: 28 }}>
-                <button className={`filter-chip ${filters.forMen ? 'active' : ''}`} onClick={() => toggleFilter('forMen')}>
-                    🧔 Men
-                </button>
-                <button className={`filter-chip ${filters.forWomen ? 'active' : ''}`} onClick={() => toggleFilter('forWomen')}>
-                    💅 Women
-                </button>
-                <button className={`filter-chip ${filters.forKids ? 'active' : ''}`} onClick={() => toggleFilter('forKids')}>
-                    👶 Kids
-                </button>
-            </div>
-
-            {/* Salon Cards Grid */}
-            {loading ? (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
-            ) : salons.length === 0 ? (
-                <div className="glass-card" style={{ padding: 40, textAlign: 'center' }}>
-                    <p style={{ fontSize: 40, marginBottom: 12 }}>🔍</p>
-                    <p style={{ color: 'var(--text-secondary)' }}>No salons found. Try adjusting your filters.</p>
+            <div className="container" style={{ paddingTop: 28, paddingBottom: 48 }}>
+                {/* Filter Chips */}
+                <div style={{ display: 'flex', gap: 8, marginBottom: 24, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 500, marginRight: 4 }}>Filter:</span>
+                    <button className={`filter-chip ${filters.forMen ? 'active' : ''}`} onClick={() => toggleFilter('forMen')}>Men</button>
+                    <button className={`filter-chip ${filters.forWomen ? 'active' : ''}`} onClick={() => toggleFilter('forWomen')}>Women</button>
+                    <button className={`filter-chip ${filters.forKids ? 'active' : ''}`} onClick={() => toggleFilter('forKids')}>Kids</button>
+                    {salons.length > 0 && !loading && (
+                        <span style={{ marginLeft: 'auto', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                            {salons.length} salon{salons.length !== 1 ? 's' : ''} found
+                        </span>
+                    )}
                 </div>
-            ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 20 }}>
-                    {salons.map((salon, i) => (
-                        <Link key={salon.id} href={`/salons/${salon.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                            <div
-                                className="glass-card fade-in"
-                                style={{ padding: 0, overflow: 'hidden', animationDelay: `${i * 0.05}s`, cursor: 'pointer' }}
-                            >
-                                {/* Gradient header */}
-                                <div style={{
-                                    height: 120,
-                                    background: `linear-gradient(135deg, hsl(${(i * 60) % 360}, 60%, 30%), hsl(${(i * 60 + 40) % 360}, 50%, 20%))`,
-                                    display: 'flex',
-                                    alignItems: 'flex-end',
-                                    padding: 20,
-                                    position: 'relative',
-                                }}>
+
+                {/* Salon Cards Grid */}
+                {loading ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
+                ) : salons.length === 0 ? (
+                    <div className="glass-card" style={{ padding: 56, textAlign: 'center' }}>
+                        <div style={{ marginBottom: 16, color: 'var(--text-muted)', display: 'flex', justifyContent: 'center' }}>
+                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                        </div>
+                        <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>No salons found</p>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Try adjusting your filters or search terms.</p>
+                    </div>
+                ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 20 }}>
+                        {salons.map((salon, i) => (
+                            <Link key={salon.id} href={`/salons/${salon.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                                <div className="glass-card fade-in" style={{ padding: 0, overflow: 'hidden', animationDelay: `${i * 0.04}s`, cursor: 'pointer' }}>
+                                    {/* Salon image */}
                                     <div style={{
-                                        position: 'absolute',
-                                        top: 12,
-                                        right: 12,
-                                        display: 'flex',
-                                        gap: 6,
+                                        height: 160,
+                                        background: `url('${SALON_IMAGES[i % SALON_IMAGES.length]}') center/cover no-repeat`,
+                                        position: 'relative',
                                     }}>
-                                        {salon.forMen && <span className="badge badge-blue">Men</span>}
-                                        {salon.forWomen && <span className="badge badge-purple">Women</span>}
-                                        {salon.forKids && <span className="badge badge-warning">Kids</span>}
+                                        <div style={{
+                                            position: 'absolute', inset: 0,
+                                            background: 'linear-gradient(to top, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.1) 60%, transparent 100%)',
+                                        }} />
+                                        <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 5 }}>
+                                            {salon.forMen && <span className="badge badge-blue">Men</span>}
+                                            {salon.forWomen && <span className="badge badge-purple">Women</span>}
+                                            {salon.forKids && <span className="badge badge-warning">Kids</span>}
+                                        </div>
+                                        <h2 style={{
+                                            position: 'absolute', bottom: 12, left: 16,
+                                            fontSize: '1.15rem', fontWeight: 700, color: 'white',
+                                            textShadow: '0 1px 4px rgba(0,0,0,0.4)',
+                                        }}>{salon.name}</h2>
                                     </div>
-                                    <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'white', textShadow: '0 2px 8px rgba(0,0,0,0.3)' }}>
-                                        {salon.name}
-                                    </h2>
+
+                                    {/* Content */}
+                                    <div style={{ padding: '14px 16px 18px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                            <span className="stars">{'★'.repeat(Math.floor(salon.rating))}{'☆'.repeat(5 - Math.floor(salon.rating))}</span>
+                                            <span style={{ color: 'var(--accent-primary)', fontWeight: 700, fontSize: '0.9rem' }}>{salon.rating.toFixed(1)}</span>
+                                        </div>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)', fontSize: '0.83rem', marginBottom: 12 }}>
+                                            <span style={{ color: 'var(--text-muted)' }}><MapPinIcon /></span>
+                                            {salon.address}, {salon.city}
+                                        </div>
+
+                                        <div style={{ display: 'flex', gap: 16, fontSize: '0.8rem', color: 'var(--text-muted)', paddingTop: 10, borderTop: '1px solid var(--border-light)' }}>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                <UserIcon /> {salon.stylists.length} Stylists
+                                            </span>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                <ScissorsIcon /> {salon.services.length} Services
+                                            </span>
+                                            {salon.services.length > 0 && (
+                                                <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', color: 'var(--accent-primary)', fontWeight: 600 }}>
+                                                    From ₹{Math.min(...salon.services.map((s: any) => s.price))}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
                                 </div>
-
-                                {/* Content */}
-                                <div style={{ padding: '16px 20px 20px' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                        <span className="stars">{renderStars(salon.rating)}</span>
-                                        <span style={{ color: 'var(--accent-primary)', fontWeight: 700, fontSize: '0.95rem' }}>{salon.rating.toFixed(1)}</span>
-                                    </div>
-
-                                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 12 }}>
-                                        📍 {salon.address}, {salon.city}
-                                    </p>
-
-                                    <div style={{ display: 'flex', gap: 16, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                                        <span>👤 {salon.stylists.length} Stylists</span>
-                                        <span>✂️ {salon.services.length} Services</span>
-                                        {salon.services.length > 0 && (
-                                            <span>💰 From ₹{Math.min(...salon.services.map((s: any) => s.price))}</span>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-            )}
+                            </Link>
+                        ))}
+                    </div>
+                )}
+            </div>
         </div>
     );
 }
