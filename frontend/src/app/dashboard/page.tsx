@@ -2,80 +2,80 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/lib/api';
+import { api, apiFetch } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
 // SVG Icon library
 const CalendarIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/>
-        <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
     </svg>
 );
 const CheckIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="20 6 9 17 4 12"/>
+        <polyline points="20 6 9 17 4 12" />
     </svg>
 );
 const TrophyIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="8 21 12 17 16 21"/><line x1="12" y1="17" x2="12" y2="11"/>
-        <path d="M5 3H19"/><path d="M5 3A14 14 0 0 0 12 11 14 14 0 0 0 19 3"/>
+        <polyline points="8 21 12 17 16 21" /><line x1="12" y1="17" x2="12" y2="11" />
+        <path d="M5 3H19" /><path d="M5 3A14 14 0 0 0 12 11 14 14 0 0 0 19 3" />
     </svg>
 );
 const XCircleIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+        <circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" />
     </svg>
 );
 const ClockFutureIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
     </svg>
 );
 const IndianRupeeIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6 3h12M6 8h12M6 13l11 8M6 13h3a4 4 0 0 0 0-5"/>
+        <path d="M6 3h12M6 8h12M6 13l11 8M6 13h3a4 4 0 0 0 0-5" />
     </svg>
 );
 const ClockIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
     </svg>
 );
 const UserIcon = () => (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
     </svg>
 );
 const PhoneIcon = () => (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.63 3.4 2 2 0 0 1 3.6 1.22h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.77a16 16 0 0 0 6.29 6.29l1.12-1.12a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
+        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.63 3.4 2 2 0 0 1 3.6 1.22h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.77a16 16 0 0 0 6.29 6.29l1.12-1.12a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
     </svg>
 );
 const ScissorsIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
-        <line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/>
-        <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+        <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" /><line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
     </svg>
 );
 const UsersIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </svg>
 );
 const WalkIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="5" r="1"/><path d="M9 20l1.5-7.5L12 15l2.5-4L16 20"/>
-        <path d="M6.5 12.5L9 20"/><path d="M17.5 12.5L15 20"/>
-        <path d="M9 11l-2.5 1.5m7.5-1.5l2.5 1.5"/>
+        <circle cx="12" cy="5" r="1" /><path d="M9 20l1.5-7.5L12 15l2.5-4L16 20" />
+        <path d="M6.5 12.5L9 20" /><path d="M17.5 12.5L15 20" />
+        <path d="M9 11l-2.5 1.5m7.5-1.5l2.5 1.5" />
     </svg>
 );
 const LayoutIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="21" x2="9" y2="9" />
     </svg>
 );
 
@@ -126,7 +126,7 @@ export default function DashboardPage() {
             try {
                 const token = localStorage.getItem('token');
                 if (token) {
-                    const res = await fetch('http://localhost:3001/api/stylist/staff', { headers: { Authorization: `Bearer ${token}` } });
+                    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'}/stylist/staff`, { headers: { Authorization: `Bearer ${token}` } });
                     if (res.ok) { const d = await res.json(); setStaff(d.staff); setInvites(d.invites || []); }
                 }
             } catch (e) { console.error('Failed to load staff', e); }
@@ -162,10 +162,7 @@ export default function DashboardPage() {
     const addStaff = async (e: React.FormEvent) => {
         e.preventDefault(); setStaffSaving(true); setStaffMsg('');
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch('http://localhost:3001/api/stylist/staff', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(newStaff) });
-            const d = await res.json();
-            if (!res.ok) throw new Error(d.error || 'Failed');
+            const d = await apiFetch<{ invite: { otp: string } }>('/stylist/staff', { method: 'POST', body: JSON.stringify(newStaff) });
             setStaffMsg('Invite sent! Salon Code: ' + d.invite.otp); setNewStaff({ phone: '' }); loadDashboard();
         } catch (err: any) { setStaffMsg(err.message || 'Failed'); }
         finally { setStaffSaving(false); }
@@ -173,17 +170,15 @@ export default function DashboardPage() {
     const removeStaff = async (id: string) => {
         if (!confirm('Remove this staff member?')) return;
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`http://localhost:3001/api/stylist/staff/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-            const d = await res.json(); if (!res.ok) throw new Error(d.error || 'Failed'); loadDashboard();
+            await apiFetch(`/stylist/staff/${id}`, { method: 'DELETE' });
+            loadDashboard();
         } catch (err: any) { alert(err.message || 'Failed'); }
     };
     const removeInvite = async (id: string) => {
         if (!confirm('Cancel this invite?')) return;
         try {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`http://localhost:3001/api/stylist/invites/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-            const d = await res.json(); if (!res.ok) throw new Error(d.error || 'Failed'); loadDashboard();
+            await apiFetch(`/stylist/invites/${id}`, { method: 'DELETE' });
+            loadDashboard();
         } catch (err: any) { alert(err.message || 'Failed'); }
     };
 
@@ -200,7 +195,7 @@ export default function DashboardPage() {
         { label: 'Completed', value: stats.todayCompleted, icon: <TrophyIcon />, iconBg: '#FFFBEB', iconColor: '#D97706' },
         { label: 'Cancelled', value: stats.todayCancelled, icon: <XCircleIcon />, iconBg: '#FEF2F2', iconColor: '#DC2626' },
         { label: 'Upcoming', value: stats.upcomingCount, icon: <ClockFutureIcon />, iconBg: '#FAF0F2', iconColor: '#B5485B' },
-        { label: 'Total Earnings', value: `₹${stats.upcomingEarnings || 0}`, icon: <IndianRupeeIcon />, iconBg: '#F0FDF4', iconColor: '#16A34A' },
+        { label: 'Total Earnings', value: `₹${stats.totalEarnings || 0}`, icon: <IndianRupeeIcon />, iconBg: '#F0FDF4', iconColor: '#16A34A' },
     ];
 
     const tabs = [

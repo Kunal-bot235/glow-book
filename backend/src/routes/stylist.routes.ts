@@ -31,7 +31,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             },
             orderBy: { startTime: 'asc' },
         });
-        
+
         const upcomingBookings = await prisma.booking.findMany({
             where: {
                 stylistId: stylist.id,
@@ -47,6 +47,8 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
         });
 
         const upcomingEarnings = upcomingBookings.reduce((sum, b) => sum + Number(b.totalPrice), 0);
+        const todayCompletedEarnings = todayBookings.filter(b => b.status === 'COMPLETED').reduce((sum, b) => sum + Number(b.totalPrice), 0);
+        const totalEarnings = todayCompletedEarnings + upcomingEarnings;
 
         const stats = {
             todayTotal: todayBookings.length,
@@ -54,7 +56,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             todayCompleted: todayBookings.filter(b => b.status === 'COMPLETED').length,
             todayCancelled: todayBookings.filter(b => b.status === 'CANCELLED').length,
             upcomingCount: upcomingBookings.length,
-            upcomingEarnings: upcomingEarnings.toFixed(2),
+            totalEarnings: totalEarnings.toFixed(2),
         };
 
         res.json({ stylist, salon: stylist.salon, todayBookings, upcomingBookings, stats });
@@ -225,7 +227,7 @@ router.post('/staff', authenticateToken, requireRole('STYLIST'), async (req: Aut
             try {
                 const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
                 await client.messages.create({
-                    body: `You're invited to join GlowBook! Your Salon Code is ${otp}. Register here: http://localhost:3000/register`,
+                    body: `You're invited to join GlowBook! Your Salon Code is ${otp}. Register here: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/register`,
                     from: process.env.TWILIO_PHONE_NUMBER,
                     to: phone
                 });

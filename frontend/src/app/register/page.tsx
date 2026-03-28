@@ -8,14 +8,14 @@ import Link from 'next/link';
 
 const MapPinIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" />
     </svg>
 );
 
 export default function RegisterPage() {
     const { register, user } = useAuth();
     const router = useRouter();
-    const [form, setForm] = useState({ name: '', email: '', password: '', role: 'CUSTOMER', city: 'Mumbai', phone: '', salonName: '', salonAddress: '', otp: '', salonCode: '' });
+    const [form, setForm] = useState({ name: '', email: '', password: '', role: 'CUSTOMER', city: 'Mumbai', phone: '', salonName: '', salonAddress: '', otp: '', salonCode: '', forMen: true, forWomen: true, forKids: false });
     const [hasInvite, setHasInvite] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -176,10 +176,10 @@ export default function RegisterPage() {
                                             <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Salon Join Code</label>
                                             <input className="input-field" value={form.salonCode} onChange={e => setForm(f => ({ ...f, salonCode: e.target.value }))} placeholder="Enter Salon Code" required />
                                         </div>
-                                        <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>— OR —</div>
+                                        <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>—  —</div>
                                         <div>
-                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>6-Digit SMS Code</label>
-                                            <input className="input-field" value={form.otp} onChange={e => setForm(f => ({ ...f, otp: e.target.value }))} placeholder="Enter SMS Invite Code" maxLength={6} />
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Re-Enter Salon Join Code</label>
+                                            <input className="input-field" value={form.otp} onChange={e => setForm(f => ({ ...f, otp: e.target.value }))} placeholder="Re-Enter Salon Code" maxLength={6} />
                                             <p style={{ marginTop: 6, fontSize: '0.78rem', color: 'var(--text-muted)' }}>* Phone number above must match if using SMS code.</p>
                                         </div>
                                     </div>
@@ -201,6 +201,25 @@ export default function RegisterPage() {
                                             </button>
                                         </div>
                                         <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>* You will be the Salon Admin for this new salon.</p>
+
+                                        {/* Category Selection */}
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Salon Categories</label>
+                                            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                                                {([{ key: 'forMen', label: 'Men' }, { key: 'forWomen', label: 'Women' }, { key: 'forKids', label: 'Kids' }] as const).map(cat => (
+                                                    <label key={cat.key} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.9rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={(form as any)[cat.key]}
+                                                            onChange={e => setForm(f => ({ ...f, [cat.key]: e.target.checked }))}
+                                                            style={{ width: 16, height: 16, accentColor: 'var(--accent-primary)' }}
+                                                        />
+                                                        {cat.label}
+                                                    </label>
+                                                ))}
+                                            </div>
+                                            <p style={{ marginTop: 6, fontSize: '0.78rem', color: 'var(--text-muted)' }}>Select which categories your salon serves.</p>
+                                        </div>
                                     </div>
                                 )}
                             </div>

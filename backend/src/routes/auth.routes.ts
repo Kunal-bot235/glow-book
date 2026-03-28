@@ -140,7 +140,7 @@ const generateSaloonId = (): string => {
 // POST /api/auth/register
 router.post('/register', async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { email, password, name, role, phone, city, salonName, salonAddress, otp } = req.body;
+        const { email, password, name, role, phone, city, salonName, salonAddress, otp, forMen, forWomen, forKids } = req.body;
 
         if (!email || !password || !name || !role) {
             res.status(400).json({ error: 'Email, password, name, and role are required' });
@@ -224,6 +224,9 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                             name: salonName,
                             address: salonAddress,
                             city: city || 'Mumbai',
+                            forMen: forMen !== undefined ? forMen : true,
+                            forWomen: forWomen !== undefined ? forWomen : true,
+                            forKids: forKids !== undefined ? forKids : false,
                         }
                     });
                     matchedSalonId = newSalon.id;

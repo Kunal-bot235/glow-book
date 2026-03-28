@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -31,10 +32,17 @@ const XIcon = () => (
 
 export default function Navbar() {
     const { user, logout } = useAuth();
+    const pathname = usePathname();
     const [unread, setUnread] = useState(0);
     const [showNotifs, setShowNotifs] = useState(false);
     const [notifications, setNotifications] = useState<any[]>([]);
     const [mobileOpen, setMobileOpen] = useState(false);
+
+    // Close mobile menu & notifications on route change
+    useEffect(() => {
+        setMobileOpen(false);
+        setShowNotifs(false);
+    }, [pathname]);
 
     useEffect(() => {
         if (!user) return;
@@ -209,21 +217,99 @@ export default function Navbar() {
                     </button>
                 </div>
 
-                {/* Mobile Hamburger */}
-                <button
-                    onClick={() => setMobileOpen(v => !v)}
-                    style={{
-                        display: 'none',
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-primary)',
-                        cursor: 'pointer',
-                        padding: 6,
-                    }}
-                    className="mobile-menu-btn-bar"
-                >
-                    {mobileOpen ? <XIcon /> : <MenuIcon />}
-                </button>
+            {/* Mobile Right Controls */}
+                <div className="mobile-menu-btn-bar" style={{ display: 'none', alignItems: 'center', gap: 8 }}>
+                    {/* Mobile Notifications */}
+                    <div style={{ position: 'relative' }}>
+                        <button
+                            onClick={() => setShowNotifs(v => !v)}
+                            style={{
+                                background: 'transparent',
+                                border: '1.5px solid var(--border-color)',
+                                color: 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                padding: '6px 8px',
+                                borderRadius: 8,
+                                position: 'relative',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}
+                        >
+                            <BellIcon />
+                            {unread > 0 && <span className="notification-dot" />}
+                        </button>
+
+                        {showNotifs && (
+                            <div style={{
+                                position: 'absolute',
+                                right: 0, top: 44,
+                                width: 'min(90vw, 320px)',
+                                maxHeight: 400,
+                                overflow: 'auto',
+                                background: 'white',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: 12,
+                                boxShadow: 'var(--shadow-lg)',
+                                zIndex: 200,
+                            }}>
+                                <div style={{
+                                    padding: '12px 16px',
+                                    borderBottom: '1px solid var(--border-color)',
+                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                                }}>
+                                    <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Notifications</span>
+                                    {unread > 0 && (
+                                        <button onClick={markAllRead} style={{
+                                            background: 'none', border: 'none',
+                                            color: 'var(--accent-primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600
+                                        }}>
+                                            Mark all read
+                                        </button>
+                                    )}
+                                </div>
+                                {notifications.length === 0 ? (
+                                    <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                                        No notifications yet
+                                    </div>
+                                ) : (
+                                    notifications.map(n => (
+                                        <div key={n.id} style={{
+                                            padding: '10px 16px',
+                                            borderBottom: '1px solid var(--border-light)',
+                                            background: n.read ? 'transparent' : 'var(--accent-light)',
+                                            fontSize: '0.85rem',
+                                            color: n.read ? 'var(--text-muted)' : 'var(--text-primary)',
+                                        }}>
+                                            {n.message}
+                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                                                {new Date(n.createdAt).toLocaleString()}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Hamburger Toggle */}
+                    <button
+                        onClick={() => setMobileOpen(v => !v)}
+                        style={{
+                            background: 'transparent',
+                            border: '1.5px solid var(--border-color)',
+                            color: 'var(--text-primary)',
+                            cursor: 'pointer',
+                            padding: 6,
+                            borderRadius: 8,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
+                        {mobileOpen ? <XIcon /> : <MenuIcon />}
+                    </button>
+                </div>
             </div>
 
             {/* Mobile Menu */}
@@ -245,13 +331,15 @@ export default function Navbar() {
                         <Link href="/dashboard" onClick={() => setMobileOpen(false)} style={{ color: 'var(--text-secondary)', textDecoration: 'none', padding: '10px 12px', fontWeight: 500, borderRadius: 8, fontSize: '0.95rem' }}>Dashboard</Link>
                     )}
 
-                    <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border-color)' }}>
-                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>{user.name}</div>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{user.role}</div>
+                    <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div>
+                            <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: 2 }}>{user.name}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{user.role}</div>
+                        </div>
                         <button onClick={logout} style={{
-                            background: 'transparent', border: '1.5px solid var(--border-color)',
-                            color: 'var(--text-secondary)', padding: '8px 16px', borderRadius: 8,
-                            cursor: 'pointer', fontSize: '0.85rem', fontFamily: 'inherit',
+                            background: 'transparent', border: '1.5px solid var(--danger)',
+                            color: 'var(--danger)', padding: '8px 18px', borderRadius: 8,
+                            cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600, fontFamily: 'inherit',
                         }}>
                             Sign out
                         </button>

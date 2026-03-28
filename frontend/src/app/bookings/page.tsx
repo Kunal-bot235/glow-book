@@ -35,6 +35,11 @@ export default function BookingsPage() {
     const [bookings, setBookings] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [cancellingId, setCancellingId] = useState<string | null>(null);
+    const [today, setToday] = useState<string | null>(null);
+
+    useEffect(() => {
+        setToday(new Date().toISOString().split('T')[0]);
+    }, []);
 
     useEffect(() => {
         if (authLoading) return;
@@ -62,10 +67,10 @@ export default function BookingsPage() {
         CONFIRMED: 'badge-success', CANCELLED: 'badge-danger', COMPLETED: 'badge-blue', WALKIN: 'badge-warning',
     };
 
-    if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
+    if (authLoading || loading || today === null) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
 
-    const upcoming = bookings.filter(b => b.status === 'CONFIRMED' && b.date >= new Date().toISOString().split('T')[0]);
-    const past = bookings.filter(b => b.status !== 'CONFIRMED' || b.date < new Date().toISOString().split('T')[0]);
+    const upcoming = bookings.filter(b => b.status === 'CONFIRMED' && b.date >= today);
+    const past = bookings.filter(b => b.status !== 'CONFIRMED' || b.date < today);
 
     return (
         <div className="container" style={{ paddingTop: 36, paddingBottom: 48 }}>
