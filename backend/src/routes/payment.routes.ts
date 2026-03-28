@@ -5,10 +5,16 @@ import crypto from 'crypto';
 
 const router = Router();
 
-const razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID!,
-    key_secret: process.env.RAZORPAY_KEY_SECRET!,
-});
+// Lazy initialization so the server doesn't crash on boot if env vars are missing
+const getRazorpay = () => {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+        throw new Error('Razorpay keys are not configured in environment variables');
+    }
+    return new Razorpay({
+        key_id: process.env.RAZORPAY_KEY_ID,
+        key_secret: process.env.RAZORPAY_KEY_SECRET,
+    });
+};
 
 // POST /api/payments/create-order — create a Razorpay order
 router.post('/create-order', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
@@ -29,6 +35,7 @@ router.post('/create-order', authenticateToken, requireRole('CUSTOMER'), async (
             },
         };
 
+        const razorpay = getRazorpay();
         const order = await razorpay.orders.create(options);
 
         res.json({
