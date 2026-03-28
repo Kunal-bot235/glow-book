@@ -76,8 +76,7 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
         // Cancellation deadline: 2 hours before slot
         const cancHours = 2;
         const slotDate = new Date(`${date}T${startTime}:00+05:30`); // Assuming IST
-        const cancellationDeadline = new Date(slotDate.getTime());
-        cancellationDeadline.setHours(cancellationDeadline.getHours() - cancHours);
+        const cancellationDeadline = new Date(slotDate.getTime() - cancHours * 60 * 60 * 1000);
 
         // Give a 15-minute grace period if booked very close to the slot
         const now = new Date();

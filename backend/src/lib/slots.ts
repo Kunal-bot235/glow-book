@@ -58,11 +58,16 @@ export function generateSlots(
         end: timeToMinutes(b.endTime),
     }));
 
-    // Determine if we need to mark past slots (use local time, not UTC)
+    // Accurate IST check (immune to server UTC settings)
     const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const istString = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour12: false });
+    const [datePart, timePart] = istString.split(', ');
+    const [month, day, year] = datePart.split('/').map(Number);
+    const [hours, minutes] = timePart.split(':').map(Number);
+    
+    const todayStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const isToday = requestDate === todayStr;
-    const currentMinutes = isToday ? now.getHours() * 60 + now.getMinutes() : -1;
+    const currentMinutes = isToday ? hours * 60 + minutes : -1;
 
     let current = workStart;
     while (current + serviceDurationMins <= workEnd) {
