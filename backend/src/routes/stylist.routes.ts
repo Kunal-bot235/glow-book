@@ -398,6 +398,11 @@ router.post('/services', authenticateToken, requireRole('STYLIST'), async (req: 
             return;
         }
 
+        if (!stylist.salonId) {
+            res.status(400).json({ error: 'Stylist must be associated with a salon to add services' });
+            return;
+        }
+
         const service = await prisma.service.create({
             data: {
                 name,
@@ -463,7 +468,7 @@ router.post('/walkin', authenticateToken, requireRole('STYLIST'), async (req: Au
                     date,
                     startTime,
                     endTime,
-                    type: 'STANDARD',
+                    paymentMethod: 'CASH',
                     status: 'WALKIN',
                     totalPrice: service.price,
                 },
