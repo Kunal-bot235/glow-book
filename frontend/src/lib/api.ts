@@ -26,7 +26,6 @@ export async function apiFetch<T = any>(
     });
 
     const data = await res.json();
-    console.log('API Response:', { endpoint, options, status: res.status, data });
     if (!res.ok) {
         throw new Error(data.error || `Request failed with status ${res.status}`);
     }
