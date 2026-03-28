@@ -91,9 +91,9 @@ model Booking {
   status               String    @default("CONFIRMED")
   totalPrice           Float
   cancellationDeadline DateTime?
+  razorpayPaymentId    String?
   createdAt            DateTime  @default(now())
 
-  @@unique([stylistId, date, startTime])
 }
 
 model Notification {

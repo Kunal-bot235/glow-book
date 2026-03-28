@@ -118,6 +118,7 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
                     startTime,
                     endTime,
                     paymentMethod: method,
+                    razorpayPaymentId,
                     status: 'CONFIRMED',
                     totalPrice,
                     cancellationDeadline,
