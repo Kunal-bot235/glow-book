@@ -57,7 +57,7 @@ router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
 // POST /api/bookings — create a booking (transactional, prevents double booking)
 router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { stylistId, serviceId, salonId, date, startTime, endTime, paymentMethod } = req.body;
+        const { stylistId, serviceId, salonId, date, startTime, endTime, paymentMethod, razorpayPaymentId } = req.body;
 
         if (!stylistId || !serviceId || !salonId || !date || !startTime || !endTime) {
             res.status(400).json({ error: 'All booking fields are required' });

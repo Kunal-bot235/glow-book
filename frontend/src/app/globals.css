@@ -22,9 +22,9 @@
   --warning-light: #FFFBEB;
   --info: #2563EB;
   --info-light: #EFF6FF;
-  --shadow-sm: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
-  --shadow-lg: 0 10px 30px rgba(0,0,0,0.1), 0 4px 8px rgba(0,0,0,0.04);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.1), 0 4px 8px rgba(0, 0, 0, 0.04);
   --radius: 12px;
   --radius-sm: 8px;
   --radius-lg: 16px;
@@ -52,13 +52,16 @@ body {
 ::-webkit-scrollbar {
   width: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: var(--bg-secondary);
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--border-color);
   border-radius: 3px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
@@ -71,6 +74,7 @@ body {
   box-shadow: var(--shadow-sm);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
+
 .glass-card:hover {
   box-shadow: var(--shadow-md);
   border-color: #D6D3D1;
@@ -95,11 +99,13 @@ body {
   font-family: inherit;
   letter-spacing: 0.01em;
 }
+
 .btn-primary:hover {
   background: var(--accent-secondary);
   box-shadow: 0 4px 12px rgba(181, 72, 91, 0.3);
   transform: translateY(-1px);
 }
+
 .btn-primary:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -119,6 +125,7 @@ body {
   font-size: 0.95rem;
   font-family: inherit;
 }
+
 .btn-secondary:hover {
   border-color: var(--accent-primary);
   color: var(--accent-primary);
@@ -128,7 +135,7 @@ body {
 .btn-danger {
   background: var(--danger-light);
   color: var(--danger);
-  border: 1px solid rgba(220,38,38,0.2);
+  border: 1px solid rgba(220, 38, 38, 0.2);
   padding: 10px 20px;
   border-radius: var(--radius-sm);
   font-weight: 600;
@@ -137,6 +144,7 @@ body {
   font-size: 0.85rem;
   font-family: inherit;
 }
+
 .btn-danger:hover {
   background: var(--danger);
   color: white;
@@ -145,7 +153,7 @@ body {
 .btn-success {
   background: var(--success-light);
   color: var(--success);
-  border: 1px solid rgba(22,163,74,0.2);
+  border: 1px solid rgba(22, 163, 74, 0.2);
   padding: 10px 20px;
   border-radius: var(--radius-sm);
   font-weight: 600;
@@ -154,6 +162,7 @@ body {
   font-size: 0.85rem;
   font-family: inherit;
 }
+
 .btn-success:hover {
   background: var(--success);
   color: white;
@@ -172,10 +181,12 @@ body {
   outline: none;
   font-family: inherit;
 }
+
 .input-field:focus {
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 3px rgba(181, 72, 91, 0.1);
 }
+
 .input-field::placeholder {
   color: var(--text-muted);
 }
@@ -199,6 +210,7 @@ body {
   background-size: 16px;
   padding-right: 36px;
 }
+
 .select-field:focus {
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 3px rgba(181, 72, 91, 0.1);
@@ -217,11 +229,13 @@ body {
   transition: all 0.2s ease;
   font-family: inherit;
 }
+
 .slot-available:hover {
   background: rgba(22, 163, 74, 0.15);
   border-color: var(--success);
   transform: scale(1.03);
 }
+
 .slot-available.selected {
   background: var(--success);
   border-color: var(--success);
@@ -265,11 +279,31 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.4px;
 }
-.badge-success { background: var(--success-light); color: var(--success); }
-.badge-danger  { background: var(--danger-light);  color: var(--danger);  }
-.badge-warning { background: var(--warning-light);  color: var(--warning); }
-.badge-purple  { background: var(--accent-light);   color: var(--accent-primary); }
-.badge-blue    { background: var(--info-light);     color: var(--info);    }
+
+.badge-success {
+  background: var(--success-light);
+  color: var(--success);
+}
+
+.badge-danger {
+  background: var(--danger-light);
+  color: var(--danger);
+}
+
+.badge-warning {
+  background: var(--warning-light);
+  color: var(--warning);
+}
+
+.badge-purple {
+  background: var(--accent-light);
+  color: var(--accent-primary);
+}
+
+.badge-blue {
+  background: var(--info-light);
+  color: var(--info);
+}
 
 /* Rating stars */
 .stars {
@@ -287,15 +321,26 @@ body {
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
+
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Fade in animation */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
+
 .fade-in {
   animation: fadeIn 0.35s ease forwards;
 }
@@ -320,11 +365,13 @@ body {
   color: var(--text-secondary);
   font-family: inherit;
 }
+
 .filter-chip:hover {
   border-color: var(--accent-primary);
   color: var(--accent-primary);
   background: var(--accent-light);
 }
+
 .filter-chip.active {
   background: var(--accent-primary);
   border-color: var(--accent-primary);
@@ -340,10 +387,12 @@ body {
   transition: all 0.2s ease;
   background: white;
 }
+
 .booking-type-card:hover {
   border-color: var(--accent-primary);
   background: var(--accent-light);
 }
+
 .booking-type-card.selected {
   border-color: var(--accent-primary);
   background: var(--accent-light);
@@ -361,9 +410,17 @@ body {
   right: -2px;
   animation: pulse 2s infinite;
 }
+
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.4; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
 }
 
 /* Section heading */
@@ -388,9 +445,11 @@ body {
   box-shadow: var(--shadow-sm);
   transition: box-shadow 0.2s ease;
 }
+
 .stat-card:hover {
   box-shadow: var(--shadow-md);
 }
+
 .stat-icon {
   width: 40px;
   height: 40px;
@@ -400,12 +459,14 @@ body {
   justify-content: center;
   margin-bottom: 4px;
 }
+
 .stat-value {
   font-size: 1.75rem;
   font-weight: 800;
   color: var(--text-primary);
   line-height: 1;
 }
+
 .stat-label {
   font-size: 0.8rem;
   color: var(--text-muted);
@@ -424,11 +485,34 @@ body {
   font-weight: 500;
   transition: all 0.2s ease;
 }
+
 .nav-link:hover {
   color: var(--accent-primary);
   background: var(--accent-light);
 }
+
 .nav-link.active {
   color: var(--accent-primary);
   background: var(--accent-light);
+}
+
+/* Step indicator responsiveness */
+@media (max-width: 500px) {
+  .step-container {
+    gap: 4px !important;
+  }
+  .step-circle {
+    width: 22px !important;
+    height: 22px !important;
+    font-size: 0.7rem !important;
+  }
+  .step-label {
+    font-size: 0.65rem !important;
+    white-space: normal !important;
+    line-height: 1.1;
+    text-align: center;
+  }
+  .step-line {
+    width: 12px !important;
+  }
 }

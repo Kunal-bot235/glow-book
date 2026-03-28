@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/lib/api';
+import { api, apiFetch } from '@/lib/api';
 import { useRouter, useParams } from 'next/navigation';
+import Script from 'next/script';
 
 // SVG Icons
 const MapPinIcon = () => (
@@ -131,11 +132,85 @@ export default function SalonDetailPage() {
     const confirmBooking = async () => {
         if (!selectedSlot || !selectedStylist || !selectedService) return;
         setBookingLoading(true); setBookingError('');
+
         try {
-            await api.createBooking({ stylistId: selectedStylist.id, serviceId: selectedService.id, salonId, date: selectedDate, startTime: selectedSlot.startTime, endTime: selectedSlot.endTime, paymentMethod });
-            setBookingSuccess(true);
-        } catch (err: any) { setBookingError(err.message || 'Booking failed'); }
-        finally { setBookingLoading(false); }
+            // For Salon Wallet, skip Razorpay and book directly
+            if (paymentMethod === 'WALLET') {
+                await api.createBooking({ stylistId: selectedStylist.id, serviceId: selectedService.id, salonId, date: selectedDate, startTime: selectedSlot.startTime, endTime: selectedSlot.endTime, paymentMethod });
+                setBookingSuccess(true);
+                return;
+            }
+
+            // Step 1: Create Razorpay order via backend
+            const orderData = await apiFetch<{ orderId: string; amount: number; currency: string; keyId: string }>('/payments/create-order', {
+                method: 'POST',
+                body: JSON.stringify({ amount: selectedService.price }),
+            });
+
+            // Step 2: Open Razorpay checkout popup
+            const options = {
+                key: orderData.keyId,
+                amount: orderData.amount,
+                currency: orderData.currency,
+                name: 'GlowBook',
+                description: `${selectedService.name} at ${salon?.name}`,
+                order_id: orderData.orderId,
+                prefill: {
+                    name: user?.name || '',
+                    email: user?.email || '',
+                },
+                theme: {
+                    color: '#B5485B',
+                },
+                handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
+                    try {
+                        // Step 3: Verify payment signature
+                        const verifyData = await apiFetch<{ verified: boolean }>('/payments/verify', {
+                            method: 'POST',
+                            body: JSON.stringify(response),
+                        });
+
+                        if (!verifyData.verified) {
+                            setBookingError('Payment verification failed. Please contact support.');
+                            setBookingLoading(false);
+                            return;
+                        }
+
+                        // Step 4: Create booking with Razorpay payment ID
+                        await api.createBooking({
+                            stylistId: selectedStylist.id,
+                            serviceId: selectedService.id,
+                            salonId,
+                            date: selectedDate,
+                            startTime: selectedSlot.startTime,
+                            endTime: selectedSlot.endTime,
+                            paymentMethod,
+                            razorpayPaymentId: response.razorpay_payment_id,
+                        });
+                        setBookingSuccess(true);
+                    } catch (err: any) {
+                        setBookingError(err.message || 'Booking failed after payment. Please contact support.');
+                    } finally {
+                        setBookingLoading(false);
+                    }
+                },
+                modal: {
+                    ondismiss: () => {
+                        setBookingLoading(false);
+                    },
+                },
+            };
+
+            const rzp = new (window as any).Razorpay(options);
+            rzp.on('payment.failed', (response: any) => {
+                setBookingError(`Payment failed: ${response.error?.description || 'Unknown error'}`);
+                setBookingLoading(false);
+            });
+            rzp.open();
+        } catch (err: any) {
+            setBookingError(err.message || 'Failed to initiate payment');
+            setBookingLoading(false);
+        }
     };
 
     const dateOptions = Array.from({ length: 7 }, (_, i) => {
@@ -183,6 +258,9 @@ export default function SalonDetailPage() {
 
     return (
         <div>
+            {/* Load Razorpay checkout script */}
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+
             {/* Salon Header */}
             <div style={{
                 background: `linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.65) 100%), url('${SALON_IMAGES[imgIdx]}') center/cover no-repeat`,
@@ -211,8 +289,8 @@ export default function SalonDetailPage() {
                 {/* Step indicator */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 28 }}>
                     {[1, 2, 3].map(s => (
-                        <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <div style={{
+                        <div key={s} className="step-container" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div className="step-circle" style={{
                                 width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 background: step >= s ? 'var(--accent-primary)' : 'white',
                                 border: step >= s ? 'none' : '1.5px solid var(--border-color)',
@@ -222,10 +300,10 @@ export default function SalonDetailPage() {
                             }}>
                                 {step > s ? '✓' : s}
                             </div>
-                            <span style={{ color: step >= s ? 'var(--text-primary)' : 'var(--text-muted)', fontSize: '0.85rem', fontWeight: step === s ? 600 : 400, whiteSpace: 'nowrap' }}>
+                            <span className="step-label" style={{ color: step >= s ? 'var(--text-primary)' : 'var(--text-muted)', fontSize: '0.85rem', fontWeight: step === s ? 600 : 400, whiteSpace: 'nowrap' }}>
                                 {s === 1 ? 'Select Service' : s === 2 ? 'Pick Slot' : 'Confirm'}
                             </span>
-                            {s < 3 && <div style={{ width: 36, height: 2, background: step > s ? 'var(--accent-primary)' : 'var(--border-color)', borderRadius: 1 }} />}
+                            {s < 3 && <div className="step-line" style={{ width: 36, height: 2, background: step > s ? 'var(--accent-primary)' : 'var(--border-color)', borderRadius: 1 }} />}
                         </div>
                     ))}
                 </div>
@@ -480,7 +558,7 @@ export default function SalonDetailPage() {
                                 </span>
                             </div>
                             <button className="btn-primary" onClick={confirmBooking} disabled={bookingLoading} style={{ padding: '14px 36px', fontSize: '1rem' }}>
-                                {bookingLoading ? 'Booking...' : 'Confirm Booking'}
+                                {bookingLoading ? 'Processing Payment...' : `Pay ₹${selectedService.price.toFixed(0)} & Book`}
                             </button>
                         </div>
                     </div>
