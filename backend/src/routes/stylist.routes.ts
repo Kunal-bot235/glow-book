@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
 import bcrypt from 'bcryptjs';
 import twilio from 'twilio';
-import { addSSEClient, notifyStylist } from '../lib/sse';
+import { addSSEClient, notifyStylist, notifyCustomer } from '../lib/sse';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -26,7 +26,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
         const todayBookings = await prisma.booking.findMany({
             where: { stylistId: stylist.id, date: today },
             include: {
-                customer: { select: { name: true, phone: true } },
+                customer: { select: { id: true, name: true, phone: true } },
                 service: true,
             },
             orderBy: { startTime: 'asc' },
@@ -39,7 +39,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
                 status: 'CONFIRMED',
             },
             include: {
-                customer: { select: { name: true, phone: true } },
+                customer: { select: { id: true, name: true, phone: true } },
                 service: true,
             },
             orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
@@ -561,9 +561,11 @@ router.patch('/bookings/:id/complete', authenticateToken, requireRole('STYLIST')
         const updated = await prisma.booking.update({
             where: { id: req.params.id },
             data: { status: 'COMPLETED' },
+            include: { customer: true, stylist: { include: { user: true } } }
         });
 
         notifyStylist(stylist.id, 'dashboardUpdate', { type: 'BOOKING_COMPLETED', bookingId: updated.id });
+        notifyCustomer(updated.customerId, 'bookingUpdate', { type: 'COMPLETED', booking: updated });
         res.json({ booking: updated });
     } catch (error) {
         console.error('Complete booking error:', error);

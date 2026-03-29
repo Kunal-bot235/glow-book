@@ -27,7 +27,10 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
             where,
             include: {
                 stylists: {
-                    select: { id: true, specialization: true, workStartTime: true, workEndTime: true },
+                    select: { 
+                        id: true, specialization: true, workStartTime: true, workEndTime: true,
+                        user: { select: { avgRating: true, totalRatings: true } }
+                    },
                 },
                 services: {
                     select: { id: true, name: true, price: true, durationMins: true, category: true },
@@ -39,7 +42,24 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
             orderBy: { rating: 'desc' },
         });
 
-        res.json({ salons });
+        const salonsWithRatings = salons.map(salon => {
+            const stylistsWithRating = salon.stylists.filter((s: any) => s.user.totalRatings > 0);
+            let dynamicRating = 0.0;
+            let totalReviews = 0;
+            
+            if (stylistsWithRating.length > 0) {
+                const sum = stylistsWithRating.reduce((acc: number, curr: any) => acc + (curr.user.avgRating * curr.user.totalRatings), 0);
+                totalReviews = stylistsWithRating.reduce((acc: number, curr: any) => acc + curr.user.totalRatings, 0);
+                dynamicRating = Number((sum / totalReviews).toFixed(1));
+            }
+            return {
+                ...salon,
+                rating: dynamicRating,
+                totalReviews
+            };
+        });
+
+        res.json({ salons: salonsWithRatings });
     } catch (error) {
         console.error('List salons error:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -54,7 +74,7 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
             include: {
                 stylists: {
                     include: {
-                        user: { select: { name: true, email: true } },
+                        user: { select: { name: true, email: true, avgRating: true, totalRatings: true } },
                         services: true,
                     },
                 },
@@ -67,7 +87,16 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        res.json({ salon });
+        let dynamicRating = 0.0;
+        let totalReviews = 0;
+        const stylistsWithRating = salon.stylists.filter((s: any) => s.user.totalRatings > 0);
+        if (stylistsWithRating.length > 0) {
+            const sum = stylistsWithRating.reduce((acc: number, curr: any) => acc + (curr.user.avgRating * curr.user.totalRatings), 0);
+            totalReviews = stylistsWithRating.reduce((acc: number, curr: any) => acc + curr.user.totalRatings, 0);
+            dynamicRating = Number((sum / totalReviews).toFixed(1));
+        }
+
+        res.json({ salon: { ...salon, rating: dynamicRating, totalReviews } });
     } catch (error) {
         console.error('Salon detail error:', error);
         res.status(500).json({ error: 'Internal server error' });

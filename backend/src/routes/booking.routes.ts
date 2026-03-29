@@ -2,10 +2,27 @@ import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
 import { generateSlots } from '../lib/slots';
-import { notifyStylist } from '../lib/sse';
+import { notifyStylist, addCustomerSSEClient } from '../lib/sse';
 
 const prisma = new PrismaClient();
 const router = Router();
+
+// GET /api/bookings/stream — real-time updates for customers
+router.get('/stream', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.flushHeaders();
+
+        res.write(`data: ${JSON.stringify({ message: 'Connected' })}\n\n`);
+
+        addCustomerSSEClient(req.user!.id, res);
+    } catch (error) {
+        console.error('SSE connection error:', error);
+        res.status(500).end();
+    }
+});
 
 // GET /api/bookings/slots — get available slots for a stylist on a date
 router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
@@ -161,8 +178,9 @@ router.get('/my', authenticateToken, async (req: AuthRequest, res: Response): Pr
             where: { customerId: req.user!.id },
             include: {
                 service: true,
-                stylist: { include: { user: { select: { name: true } } } },
+                stylist: { include: { user: { select: { id: true, name: true } } } },
                 salon: { select: { name: true, address: true } },
+                ratings: true,
             },
             orderBy: { date: 'desc' },
         });

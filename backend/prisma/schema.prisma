@@ -15,10 +15,15 @@ model User {
   role           String         @default("CUSTOMER")
   phone          String?
   city           String         @default("Mumbai")
-  createdAt      DateTime       @default(now())
-  bookings       Booking[]      @relation("CustomerBookings")
-  stylistProfile Stylist?
-  notifications  Notification[]
+  createdAt       DateTime       @default(now())
+  bookings        Booking[]      @relation("CustomerBookings")
+  stylistProfile  Stylist?
+  notifications   Notification[]
+  avgRating       Float          @default(0.0)
+  totalRatings    Int            @default(0)
+  ratingScoreSum  Float          @default(0.0)
+  givenRatings    Rating[]       @relation("GivenRatings")
+  receivedRatings Rating[]       @relation("ReceivedRatings")
 }
 
 model Salon {
@@ -93,6 +98,7 @@ model Booking {
   cancellationDeadline DateTime?
   razorpayPaymentId    String?
   createdAt            DateTime  @default(now())
+  ratings              Rating[]
 
 }
 
@@ -113,4 +119,20 @@ model Invite {
   expiresAt DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
+}
+
+model Rating {
+  id         String   @id @default(uuid())
+  fromUserId String
+  fromUser   User     @relation("GivenRatings", fields: [fromUserId], references: [id])
+  toUserId   String
+  toUser     User     @relation("ReceivedRatings", fields: [toUserId], references: [id])
+  bookingId  String
+  booking    Booking  @relation(fields: [bookingId], references: [id])
+  rating     Int
+  reviewText String?
+  tags       Json?    // Optional JSON array of strings
+  createdAt  DateTime @default(now())
+
+  @@unique([fromUserId, bookingId])
 }
