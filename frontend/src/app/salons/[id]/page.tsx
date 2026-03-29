@@ -530,22 +530,6 @@ export default function SalonDetailPage() {
                             </div>
                         </div>
 
-                        {/* Payment method */}
-                        <h3 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 12 }}>Select Payment Method</h3>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 24 }}>
-                            {([
-                                { id: 'UPI', icon: <SmartphoneIcon />, label: 'UPI', desc: 'Google Pay, PhonePe, Paytm', color: 'purple' },
-                                { id: 'CARD', icon: <CreditCardIcon />, label: 'Debit / Credit Card', desc: 'Visa, Mastercard, RuPay', color: 'blue' },
-                                { id: 'WALLET', icon: <WalletIcon />, label: 'Salon Wallet', desc: 'Pay using your balance', color: 'warning' },
-                            ] as const).map(pm => (
-                                <div key={pm.id} className={`booking-type-card ${paymentMethod === pm.id ? 'selected' : ''}`} onClick={() => setPaymentMethod(pm.id)}>
-                                    <div style={{ color: 'var(--accent-primary)', marginBottom: 10 }}>{pm.icon}</div>
-                                    <h4 style={{ fontWeight: 700, marginBottom: 4, fontSize: '0.9rem' }}>{pm.label}</h4>
-                                    <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{pm.desc}</p>
-                                </div>
-                            ))}
-                        </div>
-
                         {bookingError && (
                             <div style={{
                                 background: 'var(--danger-light)', border: '1px solid rgba(220,38,38,0.2)',
