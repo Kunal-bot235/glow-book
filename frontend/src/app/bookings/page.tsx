@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
+import { RatingDialog } from '@/components/RatingDialog';
+import { RatingDisplay } from '@/components/RatingDisplay';
 
 // SVG Icons
 const CalendarIcon = () => (
@@ -36,6 +39,7 @@ export default function BookingsPage() {
     const [loading, setLoading] = useState(true);
     const [cancellingId, setCancellingId] = useState<string | null>(null);
     const [today, setToday] = useState<string | null>(null);
+    const [ratingBooking, setRatingBooking] = useState<any>(null);
 
     useEffect(() => {
         setToday(new Date().toISOString().split('T')[0]);
@@ -74,6 +78,18 @@ export default function BookingsPage() {
 
     return (
         <div className="container" style={{ paddingTop: 36, paddingBottom: 48 }}>
+            {ratingBooking && (
+                <RatingDialog
+                    bookingId={ratingBooking.id}
+                    toUserId={ratingBooking.stylist?.user?.id}
+                    onClose={() => setRatingBooking(null)}
+                    onSuccess={() => {
+                        loadBookings();
+                        setRatingBooking(null);
+                    }}
+                />
+            )}
+            
             <div className="fade-in" style={{ marginBottom: 32 }}>
                 <h1 style={{ fontSize: 'clamp(1.5rem,3vw,2rem)', fontWeight: 800, color: 'var(--text-primary)' }}>
                     My Bookings
@@ -172,6 +188,27 @@ export default function BookingsPage() {
                                                 <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>₹{b.totalPrice}</span>
                                             </div>
                                         </div>
+                                        {/* Rating Section */}
+                                        {(b.status === 'CONFIRMED' || b.status === 'COMPLETED') && b.date < today && (
+                                            <div className="mt-3 flex justify-end">
+                                                {b.ratings?.some((r: any) => r.fromUserId === user?.id) ? (
+                                                    <div className="text-right">
+                                                        <span className="text-xs text-gray-500 block mb-1">Your Rating</span>
+                                                        <RatingDisplay 
+                                                            rating={b.ratings.find((r: any) => r.fromUserId === user?.id)?.rating} 
+                                                            size="sm"
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <button 
+                                                        onClick={() => setRatingBooking(b)}
+                                                        className="px-4 py-1.5 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
+                                                    >
+                                                        Rate Service
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>

@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { api, apiFetch } from '@/lib/api';
 import { useRouter, useParams } from 'next/navigation';
 import Script from 'next/script';
+import { RatingDisplay } from '@/components/RatingDisplay';
 
 // SVG Icons
 const MapPinIcon = () => (
@@ -62,7 +63,7 @@ const WalletIcon = () => (
 
 interface Salon {
     id: string; name: string; address: string; city: string; rating: number; phone: string;
-    forMen: boolean; forWomen: boolean; forKids: boolean;
+    forMen: boolean; forWomen: boolean; forKids: boolean; totalReviews?: number;
     stylists: any[]; services: any[];
 }
 interface Slot { startTime: string; endTime: string; status: 'available' | 'booked' | 'past'; }
@@ -274,8 +275,7 @@ export default function SalonDetailPage() {
                         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><UserIcon /> {salon.stylists.length} Stylists</span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><ScissorsIcon /> {salon.services.length} Services</span>
                         {salon.phone && <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><PhoneIcon /> {salon.phone}</span>}
-                        <span className="stars" style={{ fontSize: '0.9rem' }}>{'★'.repeat(Math.floor(salon.rating))}</span>
-                        <span style={{ fontWeight: 700 }}>{salon.rating.toFixed(1)}</span>
+                        <RatingDisplay rating={salon.rating || 0} count={salon.totalReviews || 0} size="sm" />
                         <div style={{ display: 'flex', gap: 5, marginLeft: 'auto' }}>
                             {salon.forMen && <span className="badge badge-blue">Men</span>}
                             {salon.forWomen && <span className="badge badge-purple">Women</span>}
@@ -363,6 +363,9 @@ export default function SalonDetailPage() {
                                                 <UserIcon size={24} />
                                             </div>
                                             <h3 style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: 4 }}>{stylist.user?.name}</h3>
+                                            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+                                                <RatingDisplay rating={stylist.user?.avgRating} count={stylist.user?.totalRatings} size="sm" showStars={false} />
+                                            </div>
                                             {stylist.specialization && <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 6 }}>{stylist.specialization}</p>}
                                             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                                                 {salon.services.filter((s: any) => s.stylistId === stylist.id).length} services

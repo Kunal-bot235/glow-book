@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { api, apiFetch } from '@/lib/api';
 import { useRouter } from 'next/navigation';
+import { RatingDialog } from '@/components/RatingDialog';
 
 // SVG Icon library
 const CalendarIcon = () => (
@@ -88,6 +89,7 @@ export default function DashboardPage() {
     const [invites, setInvites] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'walkin' | 'staff'>('overview');
+    const [ratingBooking, setRatingBooking] = useState<any>(null);
 
     const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 });
     const [hoursSaving, setHoursSaving] = useState(false);
@@ -156,8 +158,14 @@ export default function DashboardPage() {
         if (!confirm('Cancel this booking?')) return;
         try { await api.cancelStylistBooking(id); loadDashboard(); } catch (err: any) { alert(err.message || 'Failed'); }
     };
-    const completeBooking = async (id: string) => {
-        try { await api.completeStylistBooking(id); loadDashboard(); } catch (err: any) { alert(err.message || 'Failed'); }
+    const completeBooking = async (b: any) => {
+        try { 
+            await api.completeStylistBooking(b.id); 
+            if (b.status !== 'WALKIN' && b.customer?.id !== user?.id && b.status !== 'CANCELLED') {
+                setRatingBooking(b);
+            }
+            loadDashboard(); 
+        } catch (err: any) { alert(err.message || 'Failed'); }
     };
     const addStaff = async (e: React.FormEvent) => {
         e.preventDefault(); setStaffSaving(true); setStaffMsg('');
@@ -208,6 +216,17 @@ export default function DashboardPage() {
 
     return (
         <div className="container" style={{ paddingTop: 32, paddingBottom: 48 }}>
+            {ratingBooking && (
+                <RatingDialog
+                    bookingId={ratingBooking.id}
+                    toUserId={ratingBooking.customer?.id}
+                    onClose={() => setRatingBooking(null)}
+                    onSuccess={() => {
+                        loadDashboard();
+                        setRatingBooking(null);
+                    }}
+                />
+            )}
             <div className="fade-in" style={{ marginBottom: 28 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <h1 style={{ fontSize: 'clamp(1.4rem,3vw,1.9rem)', fontWeight: 800 }}>
@@ -285,7 +304,7 @@ export default function DashboardPage() {
                                             <span style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>₹{b.service?.price}</span>
                                             {b.status === 'CONFIRMED' && (
                                                 <>
-                                                    <button className="btn-success" onClick={() => completeBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Done</button>
+                                                    <button className="btn-success" onClick={() => completeBooking(b)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Done</button>
                                                     <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
                                                 </>
                                             )}

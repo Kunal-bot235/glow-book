@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { RatingDisplay } from '@/components/RatingDisplay';
 
 // SVG Icons
 const SearchIcon = () => (
@@ -192,8 +193,7 @@ export default function SalonsPage() {
                                     {/* Content */}
                                     <div style={{ padding: '14px 16px 18px' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                            <span className="stars">{'★'.repeat(Math.floor(salon.rating))}{'☆'.repeat(5 - Math.floor(salon.rating))}</span>
-                                            <span style={{ color: 'var(--accent-primary)', fontWeight: 700, fontSize: '0.9rem' }}>{salon.rating.toFixed(1)}</span>
+                                            <RatingDisplay rating={salon.rating || 0} count={salon.totalReviews || 0} size="sm" />
                                         </div>
 
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)', fontSize: '0.83rem', marginBottom: 12 }}>

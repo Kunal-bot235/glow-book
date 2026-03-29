@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '@/lib/api';
+import { RatingDialog } from '@/components/RatingDialog';
 
 interface User {
     id: string;
@@ -28,6 +29,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [token, setToken] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
 
+    const [ratingBooking, setRatingBooking] = useState<any>(null);
+
     const loadUser = useCallback(async () => {
         const storedToken = localStorage.getItem('token');
         if (!storedToken) {
@@ -49,6 +52,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         loadUser();
     }, [loadUser]);
+
+    useEffect(() => {
+        let eventSource: EventSource | null = null;
+        if (token && user?.role === 'CUSTOMER' && typeof window !== 'undefined') {
+            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+            eventSource = new EventSource(`${apiUrl}/bookings/stream?token=${token}`);
+            
+            eventSource.addEventListener('bookingUpdate', (e: any) => {
+                try {
+                    const data = JSON.parse(e.data);
+                    if (data.type === 'COMPLETED' && data.booking) {
+                        setRatingBooking(data.booking);
+                    }
+                } catch (err) {
+                    console.error('Failed to parse SSE', err);
+                }
+            });
+            eventSource.onerror = () => console.error('Global Bookings SSE Error');
+        }
+        return () => {
+            if (eventSource) eventSource.close();
+        };
+    }, [token, user?.role]);
 
     const login = async (email: string, password: string) => {
         const data = await api.login({ email, password });
@@ -73,6 +99,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return (
         <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
             {children}
+            {ratingBooking && (
+                <RatingDialog
+                    bookingId={ratingBooking.id}
+                    toUserId={ratingBooking.stylist?.user?.id}
+                    onClose={() => setRatingBooking(null)}
+                    onSuccess={() => setRatingBooking(null)}
+                />
+            )}
         </AuthContext.Provider>
     );
 }
