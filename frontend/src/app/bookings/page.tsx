@@ -73,8 +73,13 @@ export default function BookingsPage() {
 
     if (authLoading || loading || today === null) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
 
-    const upcoming = bookings.filter(b => b.status === 'CONFIRMED' && b.date >= today);
-    const past = bookings.filter(b => b.status !== 'CONFIRMED' || b.date < today);
+    const now = new Date();
+
+    // Parse slot datetime in IST so today's 9:30 AM booking at 8 PM correctly shows as past
+    const getSlotDate = (b: any) => new Date(`${b.date}T${b.startTime}:00+05:30`);
+
+    const upcoming = bookings.filter(b => b.status === 'CONFIRMED' && getSlotDate(b) > now);
+    const past     = bookings.filter(b => b.status !== 'CONFIRMED' || getSlotDate(b) <= now);
 
     return (
         <div className="container" style={{ paddingTop: 36, paddingBottom: 48 }}>
@@ -146,24 +151,36 @@ export default function BookingsPage() {
                                                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><ClockIcon /> {b.startTime} – {b.endTime}</span>
                                                 <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>₹{b.totalPrice}</span>
                                             </div>
-                                            {b.status === 'CONFIRMED' && (
-                                                <button
-                                                    className={(!b.cancellationDeadline || new Date(b.cancellationDeadline) > new Date()) ? 'btn-danger' : 'btn-secondary'}
-                                                    onClick={() => cancelBooking(b.id)}
-                                                    disabled={cancellingId === b.id || (b.cancellationDeadline && new Date(b.cancellationDeadline) <= new Date())}
-                                                    style={{ padding: '8px 18px', fontSize: '0.85rem' }}
-                                                >
-                                                    {cancellingId === b.id ? 'Cancelling...' : 'Cancel'}
-                                                </button>
-                                            )}
+                                            {b.status === 'CONFIRMED' && (() => {
+                                                const deadlinePassed = b.cancellationDeadline && new Date(b.cancellationDeadline) <= now;
+                                                return (
+                                                    <button
+                                                        className={deadlinePassed ? 'btn-secondary' : 'btn-danger'}
+                                                        onClick={() => cancelBooking(b.id)}
+                                                        disabled={cancellingId === b.id || !!deadlinePassed}
+                                                        style={{ padding: '8px 18px', fontSize: '0.85rem' }}
+                                                    >
+                                                        {cancellingId === b.id ? 'Cancelling...' : 'Cancel'}
+                                                    </button>
+                                                );
+                                            })()}
                                         </div>
 
-                                        {b.cancellationDeadline && (
-                                            <p style={{ marginTop: 10, fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                                                <AlertIcon />
-                                                Cancel before: {new Date(b.cancellationDeadline).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                                            </p>
-                                        )}
+                                        {b.cancellationDeadline && (() => {
+                                            const deadline = new Date(b.cancellationDeadline);
+                                            const isDeadlineFuture = deadline > now;
+                                            return isDeadlineFuture ? (
+                                                <p style={{ marginTop: 10, fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                                    <AlertIcon />
+                                                    Cancel before: {deadline.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })}
+                                                </p>
+                                            ) : (
+                                                <p style={{ marginTop: 10, fontSize: '0.75rem', color: '#DC2626', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                                    <AlertIcon />
+                                                    Cancellation window closed
+                                                </p>
+                                            );
+                                        })()}
                                     </div>
                                 ))}
                             </div>

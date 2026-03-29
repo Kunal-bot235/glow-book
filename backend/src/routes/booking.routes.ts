@@ -90,17 +90,37 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
 
         const totalPrice = service.price;
 
-        // Cancellation deadline: 2 hours before slot
-        const cancHours = 2;
-        const slotDate = new Date(`${date}T${startTime}:00+05:30`); // Assuming IST
-        const cancellationDeadline = new Date(slotDate.getTime() - cancHours * 60 * 60 * 1000);
-
-        // Give a 15-minute grace period if booked very close to the slot
+        // Reject bookings for slots that have already passed
+        const slotDate = new Date(`${date}T${startTime}:00+05:30`); // IST
         const now = new Date();
-        if (cancellationDeadline < now) {
-            const gracePeriod = new Date(now.getTime() + 15 * 60000);
-            cancellationDeadline.setTime(Math.min(gracePeriod.getTime(), slotDate.getTime() - 60000));
+        if (slotDate.getTime() <= now.getTime()) {
+            res.status(400).json({ error: 'Cannot book a slot that has already passed' });
+            return;
         }
+
+        // Cancellation deadline: 2 hours before slot
+        // If booked within the 2-hour window (slot is soon), fall back to 30 min before slot.
+        // If booked within 30 min of the slot, allow cancellation up to 5 min before.
+        // The deadline is always guaranteed to be in the future at creation time.
+        const cancHours = 2;
+        let cancellationDeadlineTime = slotDate.getTime() - cancHours * 60 * 60 * 1000;
+
+        if (cancellationDeadlineTime <= now.getTime()) {
+            // Slot is within 2 hours — use 30 min before as deadline
+            const thirtyMinBefore = slotDate.getTime() - 30 * 60 * 1000;
+            if (thirtyMinBefore > now.getTime()) {
+                cancellationDeadlineTime = thirtyMinBefore;
+            } else {
+                // Within 30 min of slot — give at least 5 min window (or until 1 min before slot)
+                const fiveMinBefore = slotDate.getTime() - 5 * 60 * 1000;
+                const oneMinBefore  = slotDate.getTime() - 1 * 60 * 1000;
+                cancellationDeadlineTime = Math.min(
+                    Math.max(fiveMinBefore, now.getTime() + 60 * 1000), // at least 1 min from now
+                    oneMinBefore // never past the slot itself
+                );
+            }
+        }
+        const cancellationDeadline = new Date(cancellationDeadlineTime);
 
         // Use transaction to prevent double booking
         const booking = await prisma.$transaction(async (tx) => {
