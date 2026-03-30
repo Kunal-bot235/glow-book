@@ -97,6 +97,12 @@ export default function SalonDetailPage() {
     const [bookingError, setBookingError] = useState('');
     const imgIdx = parseInt(salonId?.slice(-1) || '0', 16) % SALON_IMAGES.length;
 
+    const basePrice = selectedService?.price || 0;
+    const platformFee = 10;
+    const pgFee = (basePrice + platformFee) * 0.02;
+    const gstAmount = (platformFee + pgFee) * 0.18;
+    const totalPrice = Math.round(basePrice + platformFee + pgFee + gstAmount);
+
     useEffect(() => {
         if (authLoading) return;
         if (!user) { router.push('/login'); return; }
@@ -145,7 +151,7 @@ export default function SalonDetailPage() {
             // Step 1: Create Razorpay order via backend
             const orderData = await apiFetch<{ orderId: string; amount: number; currency: string; keyId: string }>('/payments/create-order', {
                 method: 'POST',
-                body: JSON.stringify({ amount: selectedService.price }),
+                body: JSON.stringify({ amount: totalPrice }),
             });
 
             // Step 2: Open Razorpay checkout popup
@@ -245,7 +251,7 @@ export default function SalonDetailPage() {
                         </div>
                         <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 10 }}>
                             <span className="badge badge-purple">{paymentMethod === 'CARD' ? 'Credit Card' : paymentMethod === 'WALLET' ? 'Salon Wallet' : 'UPI'}</span>
-                            <span style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1rem' }}>₹{(selectedService?.price).toFixed(0)}</span>
+                            <span style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1rem' }}>₹{totalPrice}</span>
                         </div>
                     </div>
                     <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
@@ -530,6 +536,33 @@ export default function SalonDetailPage() {
                             </div>
                         </div>
 
+                        {/* Bill Details */}
+                        <div className="glass-card" style={{ padding: 22, marginBottom: 22 }}>
+                            <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 600, marginBottom: 14 }}>Bill Details</p>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.9rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Item Total</span>
+                                    <span style={{ fontWeight: 600 }}>₹{basePrice.toFixed(2)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Platform Fee</span>
+                                    <span style={{ fontWeight: 600 }}>₹{platformFee.toFixed(2)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Payment Gateway Fee (2%)</span>
+                                    <span style={{ fontWeight: 600 }}>₹{pgFee.toFixed(2)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>GST (18% on fees)</span>
+                                    <span style={{ fontWeight: 600 }}>₹{gstAmount.toFixed(2)}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, paddingTop: 10, borderTop: '1px dashed var(--border-color)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
+                                    <span>To Pay</span>
+                                    <span>₹{totalPrice}</span>
+                                </div>
+                            </div>
+                        </div>
+
                         {bookingError && (
                             <div style={{
                                 background: 'var(--danger-light)', border: '1px solid rgba(220,38,38,0.2)',
@@ -541,11 +574,11 @@ export default function SalonDetailPage() {
                             <div>
                                 <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Total: </span>
                                 <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                                    ₹{(selectedService.price).toFixed(0)}
+                                    ₹{totalPrice}
                                 </span>
                             </div>
                             <button className="btn-primary" onClick={confirmBooking} disabled={bookingLoading} style={{ padding: '14px 36px', fontSize: '1rem' }}>
-                                {bookingLoading ? 'Processing Payment...' : `Pay ₹${selectedService.price.toFixed(0)} & Book`}
+                                {bookingLoading ? 'Processing Payment...' : `Pay ₹${totalPrice} & Book`}
                             </button>
                         </div>
                     </div>

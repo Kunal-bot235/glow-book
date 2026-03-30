@@ -5,6 +5,8 @@ import React, { useState } from 'react';
 interface RatingDialogProps {
     bookingId: string;
     toUserId: string; // The person being rated
+    toUserName?: string;
+    isStylistRatingCustomer?: boolean;
     onClose: () => void;
     onSuccess: () => void;
 }
@@ -18,13 +20,14 @@ const COMMON_TAGS = [
     "Highly Recommended"
 ];
 
-export function RatingDialog({ bookingId, toUserId, onClose, onSuccess }: RatingDialogProps) {
+export function RatingDialog({ bookingId, toUserId, toUserName, isStylistRatingCustomer, onClose, onSuccess }: RatingDialogProps) {
     const [rating, setRating] = useState<number>(0);
     const [hover, setHover] = useState<number>(0);
     const [review, setReview] = useState('');
     const [selectedTags, setSelectedTags] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [successMsg, setSuccessMsg] = useState('');
 
     const toggleTag = (tag: string) => {
         if (selectedTags.includes(tag)) {
@@ -68,16 +71,36 @@ export function RatingDialog({ bookingId, toUserId, onClose, onSuccess }: Rating
                 throw new Error(data.error || 'Failed to submit rating. Please try again.');
             }
 
+            setSuccessMsg(`You have successfully rated ${toUserName || 'them'} ${rating} stars!`);
             onSuccess();
-            onClose();
+            setTimeout(() => {
+                onClose();
+            }, 2000);
         } catch (err: any) {
             console.error('Rating error:', err);
             setError(err.message || 'Failed to submit rating. Please try again.');
         } finally {
-
             setLoading(false);
         }
     };
+
+    if (successMsg) {
+        return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+                <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200">
+                    <div className="p-8 text-center flex flex-col items-center">
+                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4 text-green-600">
+                            <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                            </svg>
+                        </div>
+                        <h2 className="text-xl font-bold text-gray-900 mb-2">Thank You!</h2>
+                        <p className="text-gray-500">{successMsg}</p>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -85,7 +108,9 @@ export function RatingDialog({ bookingId, toUserId, onClose, onSuccess }: Rating
                 <div className="p-6 sm:p-8 flex flex-col gap-6">
                     {/* Header */}
                     <div className="flex justify-between items-center">
-                        <h2 className="text-xl font-bold text-gray-900">Rate your experience</h2>
+                        <h2 className="text-xl font-bold text-gray-900">
+                            {isStylistRatingCustomer ? `Rate ${toUserName || 'Customer'}` : 'Rate your experience'}
+                        </h2>
                         <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
                             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -123,35 +148,39 @@ export function RatingDialog({ bookingId, toUserId, onClose, onSuccess }: Rating
                     </div>
 
                     {/* Tags Section */}
-                    <div className="flex flex-col gap-3 mt-2">
-                        <label className="text-base font-semibold text-gray-800">What went well? <span className="text-gray-400 font-normal text-xs ml-1">(Optional)</span></label>
-                        <div className="flex flex-wrap gap-2.5">
-                            {COMMON_TAGS.map(tag => (
-                                <button
-                                    key={tag}
-                                    onClick={() => toggleTag(tag)}
-                                    className={`px-4 py-2.5 rounded-full text-sm font-bold tracking-wide transition-all ${selectedTags.includes(tag)
-                                        ? "bg-rose-100 text-rose-700 ring-2 ring-inset ring-rose-300 shadow-sm transform scale-[1.02]"
-                                        : "bg-gray-50 text-gray-600 ring-1 ring-inset ring-gray-200 hover:bg-gray-100 hover:text-gray-900"
-                                        }`}
-                                >
-                                    {tag}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    {!isStylistRatingCustomer && (
+                        <>
+                            <div className="flex flex-col gap-3 mt-2">
+                                <label className="text-base font-semibold text-gray-800">What went well? <span className="text-gray-400 font-normal text-xs ml-1">(Optional)</span></label>
+                                <div className="flex flex-wrap gap-2.5">
+                                    {COMMON_TAGS.map(tag => (
+                                        <button
+                                            key={tag}
+                                            onClick={() => toggleTag(tag)}
+                                            className={`px-4 py-2.5 rounded-full text-sm font-bold tracking-wide transition-all ${selectedTags.includes(tag)
+                                                ? "bg-rose-100 text-rose-700 ring-2 ring-inset ring-rose-300 shadow-sm transform scale-[1.02]"
+                                                : "bg-gray-50 text-gray-600 ring-1 ring-inset ring-gray-200 hover:bg-gray-100 hover:text-gray-900"
+                                                }`}
+                                        >
+                                            {tag}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
 
-                    {/* Review textarea */}
-                    <div className="flex flex-col gap-3">
-                        <label className="text-base font-semibold text-gray-800">Write a review <span className="text-gray-400 font-normal text-xs ml-1">(Optional)</span></label>
-                        <textarea
-                            className="w-full p-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-rose-500 focus:border-transparent bg-gray-50 text-base resize-none"
-                            rows={6}
-                            placeholder="Tell us about your experience in detail..."
-                            value={review}
-                            onChange={(e) => setReview(e.target.value)}
-                        />
-                    </div>
+                            {/* Review textarea */}
+                            <div className="flex flex-col gap-3">
+                                <label className="text-base font-semibold text-gray-800">Write a review <span className="text-gray-400 font-normal text-xs ml-1">(Optional)</span></label>
+                                <textarea
+                                    className="w-full p-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-rose-500 focus:border-transparent bg-gray-50 text-base resize-none"
+                                    rows={6}
+                                    placeholder="Tell us about your experience in detail..."
+                                    value={review}
+                                    onChange={(e) => setReview(e.target.value)}
+                                />
+                            </div>
+                        </>
+                    )}
 
                     {/* Error */}
                     {error && (

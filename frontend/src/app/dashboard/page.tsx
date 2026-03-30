@@ -88,17 +88,14 @@ export default function DashboardPage() {
     const [staff, setStaff] = useState<any[]>([]);
     const [invites, setInvites] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'walkin' | 'staff'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'staff'>('overview');
     const [ratingBooking, setRatingBooking] = useState<any>(null);
 
-    const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 });
+    const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 as number | string });
     const [hoursSaving, setHoursSaving] = useState(false);
     const [hoursMsg, setHoursMsg] = useState('');
-    const [newService, setNewService] = useState({ name: '', durationMins: 30, price: 0, category: 'MEN' });
+    const [newService, setNewService] = useState({ name: '', durationMins: 30 as number | string, price: '' as number | string, category: 'MEN' });
     const [serviceSaving, setServiceSaving] = useState(false);
-    const [walkin, setWalkin] = useState({ serviceId: '', date: new Date().toISOString().split('T')[0], startTime: '10:00', endTime: '10:30', customerName: 'Walk-in Customer' });
-    const [walkinSaving, setWalkinSaving] = useState(false);
-    const [walkinMsg, setWalkinMsg] = useState('');
     const [newStaff, setNewStaff] = useState({ phone: '' });
     const [staffSaving, setStaffSaving] = useState(false);
     const [staffMsg, setStaffMsg] = useState('');
@@ -124,7 +121,6 @@ export default function DashboardPage() {
             const [dashData, svcData] = await Promise.all([api.getDashboard(), api.getStylistServices()]);
             setDashboard(dashData); setServices(svcData.services);
             if (dashData.stylist) setHours({ workStartTime: dashData.stylist.workStartTime, workEndTime: dashData.stylist.workEndTime, slotDurationMins: dashData.stylist.slotDurationMins });
-            if (svcData.services.length > 0) setWalkin(w => ({ ...w, serviceId: svcData.services[0].id }));
             try {
                 const token = localStorage.getItem('token');
                 if (token) {
@@ -137,22 +133,40 @@ export default function DashboardPage() {
     };
 
     const saveHours = async () => {
+        const duration = Number(hours.slotDurationMins);
+        if (isNaN(duration) || duration < 10) {
+            setHoursMsg('Slot duration must be at least 10 minutes');
+            return;
+        }
         setHoursSaving(true); setHoursMsg('');
-        try { await api.updateHours(hours); setHoursMsg('Hours updated successfully!'); }
+        try { await api.updateHours({ ...hours, slotDurationMins: duration }); setHoursMsg('Hours updated successfully!'); }
         catch (err: any) { setHoursMsg(err.message || 'Failed to update'); }
         finally { setHoursSaving(false); }
     };
     const addService = async (e: React.FormEvent) => {
-        e.preventDefault(); setServiceSaving(true);
-        try { const d = await api.addService(newService); setServices(p => [...p, d.service]); setNewService({ name: '', durationMins: 30, price: 0, category: 'MEN' }); }
+        e.preventDefault(); 
+        const numericPrice = Number(newService.price);
+        const numericDuration = Number(newService.durationMins);
+        if (isNaN(numericPrice) || numericPrice <= 0) {
+            alert('Price must be greater than 0');
+            return;
+        }
+        if (isNaN(numericDuration) || numericDuration <= 0) {
+            alert('Duration must be greater than 0');
+            return;
+        }
+        setServiceSaving(true);
+        try { const d = await api.addService({...newService, price: numericPrice, durationMins: numericDuration}); setServices(p => [...p, d.service]); setNewService({ name: '', durationMins: 30, price: '', category: 'MEN' }); }
         catch (err: any) { alert(err.message || 'Failed'); }
         finally { setServiceSaving(false); }
     };
-    const addWalkin = async (e: React.FormEvent) => {
-        e.preventDefault(); setWalkinSaving(true); setWalkinMsg('');
-        try { await api.addWalkin(walkin); setWalkinMsg('Walk-in booking added!'); loadDashboard(); }
-        catch (err: any) { setWalkinMsg(err.message || 'Failed'); }
-        finally { setWalkinSaving(false); }
+    const handleRemoveService = async (id: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!confirm('Are you sure you want to remove this service?')) return;
+        try {
+            await api.removeService(id);
+            setServices(p => p.filter(s => s.id !== id));
+        } catch (err: any) { alert(err.message || 'Failed to remove service'); }
     };
     const cancelBooking = async (id: string) => {
         if (!confirm('Cancel this booking?')) return;
@@ -210,7 +224,6 @@ export default function DashboardPage() {
         { id: 'overview', label: 'Overview', icon: <LayoutIcon /> },
         { id: 'services', label: 'Services', icon: <ScissorsIcon /> },
         { id: 'hours', label: 'Hours', icon: <ClockIcon /> },
-        { id: 'walkin', label: 'Walk-in', icon: <WalkIcon /> },
         { id: 'staff', label: 'Staff', icon: <UsersIcon /> },
     ] as const;
 
@@ -220,6 +233,8 @@ export default function DashboardPage() {
                 <RatingDialog
                     bookingId={ratingBooking.id}
                     toUserId={ratingBooking.customer?.id}
+                    toUserName={ratingBooking.customer?.name}
+                    isStylistRatingCustomer={true}
                     onClose={() => setRatingBooking(null)}
                     onSuccess={() => {
                         loadDashboard();
@@ -253,7 +268,7 @@ export default function DashboardPage() {
             </div>
 
             {/* Tabs */}
-            <div style={{ display: 'flex', gap: 4, marginBottom: 24, flexWrap: 'wrap', borderBottom: '2px solid var(--border-color)', paddingBottom: 0 }}>
+            <div className="hide-scrollbar" style={{ display: 'flex', gap: 4, marginBottom: 24, overflowX: 'auto', borderBottom: '2px solid var(--border-color)', paddingBottom: 0, whiteSpace: 'nowrap' }}>
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
@@ -302,12 +317,24 @@ export default function DashboardPage() {
                                         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                             <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
                                             <span style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>₹{b.service?.price}</span>
-                                            {b.status === 'CONFIRMED' && (
-                                                <>
-                                                    <button className="btn-success" onClick={() => completeBooking(b)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Done</button>
-                                                    <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
-                                                </>
-                                            )}
+                                            {b.status === 'CONFIRMED' && (() => {
+                                                const slotEndTime = new Date(`${b.date}T${b.endTime}:00+05:30`);
+                                                const isPast = new Date() >= slotEndTime;
+                                                return (
+                                                    <>
+                                                        <button 
+                                                            className={isPast ? "btn-success" : "btn-secondary"} 
+                                                            onClick={() => isPast && completeBooking(b)} 
+                                                            disabled={!isPast}
+                                                            style={{ padding: '5px 12px', fontSize: '0.78rem', opacity: isPast ? 1 : 0.5, cursor: isPast ? 'pointer' : 'not-allowed' }}
+                                                            title={isPast ? "Mark Completed" : "Booking hasn't ended yet"}
+                                                        >
+                                                            Done
+                                                        </button>
+                                                        <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
                                 </div>
@@ -353,7 +380,12 @@ export default function DashboardPage() {
                                 <div key={svc.id} className="glass-card" style={{ padding: 18 }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                         <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
-                                        <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>{svc.category}</span>
+                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                            <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>{svc.category}</span>
+                                            <button onClick={(e) => handleRemoveService(svc.id, e)} style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', padding: 2 }} title="Remove Service">
+                                                <XCircleIcon />
+                                            </button>
+                                        </div>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: '0.85rem' }}>
                                         <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}><ClockIcon /> {svc.durationMins} min</span>
@@ -381,11 +413,17 @@ export default function DashboardPage() {
                                 </div>
                                 <div>
                                     <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Duration (mins)</label>
-                                    <input type="number" className="input-field" value={newService.durationMins} onChange={e => setNewService(s => ({ ...s, durationMins: parseInt(e.target.value) || 30 }))} min={10} />
+                                    <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={newService.durationMins} onChange={e => {
+                                        const v = e.target.value;
+                                        if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, durationMins: v === '' ? '' : v }));
+                                    }} />
                                 </div>
                                 <div>
                                     <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Price (₹)</label>
-                                    <input type="number" className="input-field" value={newService.price} onChange={e => setNewService(s => ({ ...s, price: parseFloat(e.target.value) || 0 }))} min={0} />
+                                    <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={newService.price} onChange={e => {
+                                        const v = e.target.value;
+                                        if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, price: v === '' ? '' : v }));
+                                    }} />
                                 </div>
                             </div>
                             <button type="submit" className="btn-primary" disabled={serviceSaving}>
@@ -412,7 +450,10 @@ export default function DashboardPage() {
                             </div>
                             <div>
                                 <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Slot Duration (mins)</label>
-                                <input type="number" className="input-field" value={hours.slotDurationMins} onChange={e => setHours(h => ({ ...h, slotDurationMins: parseInt(e.target.value) || 30 }))} min={10} />
+                                <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={hours.slotDurationMins} onChange={e => {
+                                    const v = e.target.value;
+                                    if (v === '' || /^\d+$/.test(v)) setHours(h => ({ ...h, slotDurationMins: v === '' ? '' : v }));
+                                }} />
                             </div>
                             <button className="btn-primary" onClick={saveHours} disabled={hoursSaving}>
                                 {hoursSaving ? 'Saving...' : 'Save Hours'}
@@ -423,42 +464,6 @@ export default function DashboardPage() {
                 </div>
             )}
 
-            {/* Walk-in Tab */}
-            {activeTab === 'walkin' && (
-                <div className="fade-in">
-                    <div className="glass-card" style={{ padding: 28, maxWidth: 480 }}>
-                        <div className="section-heading">Add Walk-in Booking</div>
-                        <form onSubmit={addWalkin}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Service</label>
-                                    <select className="select-field" value={walkin.serviceId} onChange={e => setWalkin(w => ({ ...w, serviceId: e.target.value }))}>
-                                        {services.map(s => <option key={s.id} value={s.id}>{s.name} — ₹{s.price}</option>)}
-                                    </select>
-                                </div>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px,1fr))', gap: 12 }}>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Date</label>
-                                        <input type="date" className="input-field" value={walkin.date} onChange={e => setWalkin(w => ({ ...w, date: e.target.value }))} />
-                                    </div>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Start</label>
-                                        <input type="time" className="input-field" value={walkin.startTime} onChange={e => setWalkin(w => ({ ...w, startTime: e.target.value }))} />
-                                    </div>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>End</label>
-                                        <input type="time" className="input-field" value={walkin.endTime} onChange={e => setWalkin(w => ({ ...w, endTime: e.target.value }))} />
-                                    </div>
-                                </div>
-                                <button type="submit" className="btn-primary" disabled={walkinSaving}>
-                                    {walkinSaving ? 'Adding...' : 'Add Walk-in'}
-                                </button>
-                                {walkinMsg && <p style={{ color: walkinMsg.includes('added') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem' }}>{walkinMsg}</p>}
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
 
             {/* Staff Tab */}
             {activeTab === 'staff' && (

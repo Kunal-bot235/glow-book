@@ -87,6 +87,8 @@ export default function BookingsPage() {
                 <RatingDialog
                     bookingId={ratingBooking.id}
                     toUserId={ratingBooking.stylist?.user?.id}
+                    toUserName={ratingBooking.stylist?.user?.name}
+                    isStylistRatingCustomer={false}
                     onClose={() => setRatingBooking(null)}
                     onSuccess={() => {
                         loadBookings();
@@ -210,7 +212,7 @@ export default function BookingsPage() {
                                             <div className="mt-3 flex justify-end">
                                                 {b.ratings?.some((r: any) => r.fromUserId === user?.id) ? (
                                                     <div className="text-right">
-                                                        <span className="text-xs text-gray-500 block mb-1">Your Rating</span>
+                                                        <span className="text-xs text-gray-500 block mb-1">Your Rating for {b.stylist?.user?.name}</span>
                                                         <RatingDisplay 
                                                             rating={b.ratings.find((r: any) => r.fromUserId === user?.id)?.rating} 
                                                             size="sm"

@@ -54,7 +54,7 @@ export const api = {
     updateHours: (body: any) => apiFetch('/stylist/hours', { method: 'PATCH', body: JSON.stringify(body) }),
     getStylistServices: () => apiFetch('/stylist/services'),
     addService: (body: any) => apiFetch('/stylist/services', { method: 'POST', body: JSON.stringify(body) }),
-    addWalkin: (body: any) => apiFetch('/stylist/walkin', { method: 'POST', body: JSON.stringify(body) }),
+    removeService: (id: string) => apiFetch(`/stylist/services/${id}`, { method: 'DELETE' }),
     cancelStylistBooking: (id: string) => apiFetch(`/stylist/bookings/${id}/cancel`, { method: 'PATCH' }),
     completeStylistBooking: (id: string) => apiFetch(`/stylist/bookings/${id}/complete`, { method: 'PATCH' }),
 
