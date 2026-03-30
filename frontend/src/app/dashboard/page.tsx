@@ -268,31 +268,39 @@ export default function DashboardPage() {
             </div>
 
             {/* Tabs */}
-            <div className="hide-scrollbar" style={{ display: 'flex', gap: 4, marginBottom: 24, overflowX: 'auto', borderBottom: '2px solid var(--border-color)', paddingBottom: 0, whiteSpace: 'nowrap' }}>
-                {tabs.map(tab => (
-                    <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
-                        style={{
-                            padding: '9px 16px',
-                            border: 'none',
-                            background: 'transparent',
-                            color: activeTab === tab.id ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                            fontWeight: activeTab === tab.id ? 700 : 500,
-                            fontSize: '0.88rem',
-                            cursor: 'pointer',
-                            fontFamily: 'inherit',
-                            display: 'flex', alignItems: 'center', gap: 6,
-                            borderBottom: activeTab === tab.id ? '2px solid var(--accent-primary)' : '2px solid transparent',
-                            marginBottom: '-2px',
-                            transition: 'all 0.2s',
-                        }}
-                    >
-                        <span style={{ opacity: activeTab === tab.id ? 1 : 0.6 }}>{tab.icon}</span>
-                        {tab.label}
-                    </button>
-                ))}
+            <div style={{ position: 'relative', marginBottom: 24 }}>
+                <div className="hide-scrollbar" style={{ display: 'flex', gap: 2, overflowX: 'auto', borderBottom: '2px solid var(--border-color)', paddingBottom: 0, paddingRight: 32 }}>
+                    {tabs.map(tab => (
+                        <button
+                            key={tab.id}
+                            onClick={() => setActiveTab(tab.id)}
+                            style={{
+                                padding: '8px 12px',
+                                border: 'none',
+                                background: 'transparent',
+                                color: activeTab === tab.id ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                fontWeight: activeTab === tab.id ? 700 : 500,
+                                fontSize: '0.82rem',
+                                cursor: 'pointer',
+                                fontFamily: 'inherit',
+                                display: 'flex', alignItems: 'center', gap: 5,
+                                borderBottom: activeTab === tab.id ? '2px solid var(--accent-primary)' : '2px solid transparent',
+                                marginBottom: '-2px',
+                                transition: 'all 0.2s',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                            }}
+                        >
+                            <span style={{ opacity: activeTab === tab.id ? 1 : 0.6 }}>{tab.icon}</span>
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+                {/* Scroll hint gradient on the right */}
+                <div style={{ position: 'absolute', right: 0, top: 0, bottom: 2, width: 40, background: 'linear-gradient(to right, transparent, var(--bg-primary))', pointerEvents: 'none' }} />
             </div>
+
+
 
             {/* Overview Tab */}
             {activeTab === 'overview' && (
