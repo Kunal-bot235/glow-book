@@ -403,6 +403,11 @@ router.post('/services', authenticateToken, requireRole('STYLIST'), async (req: 
             return;
         }
 
+        if (price === undefined || price <= 0) {
+            res.status(400).json({ error: 'Service price must be greater than 0' });
+            return;
+        }
+
         const service = await prisma.service.create({
             data: {
                 name,
@@ -421,11 +426,9 @@ router.post('/services', authenticateToken, requireRole('STYLIST'), async (req: 
     }
 });
 
-// POST /api/stylist/walkin — mark a walk-in booking
-router.post('/walkin', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+// DELETE /api/stylist/services/:id — remove a service
+router.delete('/services/:id', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { serviceId, date, startTime, endTime, customerName } = req.body;
-
         const stylist = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
         });
@@ -435,55 +438,17 @@ router.post('/walkin', authenticateToken, requireRole('STYLIST'), async (req: Au
             return;
         }
 
-        const service = await prisma.service.findUnique({ where: { id: serviceId } });
-        if (!service) {
+        const service = await prisma.service.findUnique({ where: { id: req.params.id } });
+        if (!service || service.stylistId !== stylist.id) {
             res.status(404).json({ error: 'Service not found' });
             return;
         }
 
-        // Create walkin booking under the stylist's own user as placeholder customer
-        const booking = await prisma.$transaction(async (tx) => {
-            const conflict = await tx.booking.findFirst({
-                where: {
-                    stylistId: stylist.id,
-                    date,
-                    status: { in: ['CONFIRMED', 'WALKIN'] },
-                    AND: [
-                        { startTime: { lt: endTime } },
-                        { endTime: { gt: startTime } },
-                    ],
-                },
-            });
+        await prisma.service.delete({ where: { id: req.params.id } });
 
-            if (conflict) {
-                throw new Error('SLOT_CONFLICT');
-            }
-
-            return tx.booking.create({
-                data: {
-                    customerId: req.user!.id,
-                    stylistId: stylist.id,
-                    serviceId,
-                    salonId: stylist.salonId,
-                    date,
-                    startTime,
-                    endTime,
-                    paymentMethod: 'CASH',
-                    status: 'WALKIN',
-                    totalPrice: service.price,
-                },
-                include: { service: true },
-            });
-        });
-
-        notifyStylist(stylist.id, 'dashboardUpdate', { type: 'WALKIN_ADDED', bookingId: booking.id });
-        res.status(201).json({ booking });
-    } catch (error: any) {
-        if (error.message === 'SLOT_CONFLICT') {
-            res.status(409).json({ error: 'Time slot conflicts with existing booking' });
-            return;
-        }
-        console.error('Walk-in error:', error);
+        res.json({ message: 'Service removed successfully' });
+    } catch (error) {
+        console.error('Remove service error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

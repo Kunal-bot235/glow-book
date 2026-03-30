@@ -88,7 +88,11 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
             return;
         }
 
-        const totalPrice = service.price;
+        const basePrice = service.price;
+        const platformFee = 10;
+        const pgFee = (basePrice + platformFee) * 0.02;
+        const gst = (platformFee + pgFee) * 0.18;
+        const totalPrice = Math.round(basePrice + platformFee + pgFee + gst);
 
         // Reject bookings for slots that have already passed
         const slotDate = new Date(`${date}T${startTime}:00+05:30`); // IST
