@@ -71,8 +71,15 @@ async function sendViaBrevo(toEmail: string, resetLink: string): Promise<boolean
         return false;
     }
 
-    const data = await res.json();
-    console.log(`[Email] Brevo sent successfully! MessageId: ${data.messageId}`);
+    // Safely parse response — some Brevo responses may not have JSON body
+    let messageId = 'unknown';
+    try {
+        const data: any = await res.json();
+        messageId = data?.messageId || 'sent';
+    } catch {
+        // Response might be empty or non-JSON — that's OK if status was 2xx
+    }
+    console.log(`[Email] Brevo sent successfully! MessageId: ${messageId}`);
     return true;
 }
 
