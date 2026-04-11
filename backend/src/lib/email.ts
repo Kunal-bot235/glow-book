@@ -15,15 +15,15 @@ const getTransporter = () => {
     }
     return nodemailer.createTransport({
         host: 'smtp.gmail.com',
-        port: 587,
-        secure: false, // use STARTTLS
+        port: 465,
+        secure: true, // SSL on port 465 — more reliable on cloud servers than STARTTLS on 587
         auth: {
             user: process.env.SMTP_EMAIL,
             pass: process.env.SMTP_PASSWORD,
         },
-        connectionTimeout: 10000, // 10 second connection timeout
-        greetingTimeout: 10000,
-        socketTimeout: 15000, // 15 second socket timeout
+        connectionTimeout: 15000,
+        greetingTimeout: 15000,
+        socketTimeout: 20000,
     });
 };
 
@@ -59,30 +59,24 @@ export async function sendPasswordResetEmail(toEmail: string, resetLink: string)
     console.log(`[Email] Reset Link: ${resetLink}`);
 
     if (!transporter) {
-        // Fallback: log to console (development / no SMTP configured)
         console.log(`[Email] No SMTP configured — using console fallback`);
         return true;
     }
 
     try {
-        // Verify SMTP connection first (with timeout)
-        await Promise.race([
-            transporter.verify(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('SMTP verify timeout')), 8000))
-        ]);
-
-        await transporter.sendMail({
+        // Skip verify — just send directly
+        const info = await transporter.sendMail({
             from: `"GlowBook" <${process.env.SMTP_EMAIL}>`,
             to: toEmail,
             subject: 'Reset Your GlowBook Password',
             html: emailHtml,
         });
-        console.log(`[Email] Password reset email sent successfully to ${toEmail}`);
+        console.log(`[Email] Password reset email sent successfully to ${toEmail} (messageId: ${info.messageId})`);
         return true;
     } catch (error: any) {
         console.error(`[Email] Failed to send reset email:`, error.message);
-        // Return true anyway — the token was created and link was logged
-        // This prevents the user from being blocked if SMTP is temporarily down
+        console.error(`[Email] Full error:`, JSON.stringify({ code: error.code, command: error.command, responseCode: error.responseCode }));
+        // Still return true — the token was created and link is logged above
         console.log(`[Email] SMTP failed but reset link is still valid (logged above)`);
         return true;
     }
