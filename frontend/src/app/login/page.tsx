@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { api } from '@/lib/api';
 
 const ScissorsLogo = () => (
     <div style={{
@@ -28,6 +29,14 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
+    // Forgot password modal state
+    const [showForgotModal, setShowForgotModal] = useState(false);
+    const [forgotEmail, setForgotEmail] = useState('');
+    const [forgotLoading, setForgotLoading] = useState(false);
+    const [forgotMessage, setForgotMessage] = useState('');
+    const [forgotError, setForgotError] = useState('');
+    const [shouldRegister, setShouldRegister] = useState(false);
+
     useEffect(() => {
         if (user) {
             router.push(user.role === 'CUSTOMER' ? '/salons' : '/dashboard');
@@ -46,6 +55,48 @@ export default function LoginPage() {
         } finally {
             setLoading(false);
         }
+    };
+
+    const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+    const handleForgotPassword = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setForgotError('');
+        setForgotMessage('');
+        setShouldRegister(false);
+
+        if (!forgotEmail.trim()) {
+            setForgotError('Please enter your email address');
+            return;
+        }
+
+        if (!isValidEmail(forgotEmail)) {
+            setForgotError('Please enter a valid email address');
+            return;
+        }
+
+        setForgotLoading(true);
+        try {
+            const res = await api.forgotPassword(forgotEmail);
+            setForgotMessage(res.message);
+        } catch (err: any) {
+            if (err.message?.includes('register') || err.message?.includes('No account')) {
+                setShouldRegister(true);
+                setForgotError(err.message);
+            } else {
+                setForgotError(err.message || 'Something went wrong. Please try again.');
+            }
+        } finally {
+            setForgotLoading(false);
+        }
+    };
+
+    const openForgotModal = () => {
+        setShowForgotModal(true);
+        setForgotEmail(email); // Pre-fill with login email if entered
+        setForgotError('');
+        setForgotMessage('');
+        setShouldRegister(false);
     };
 
     return (
@@ -139,7 +190,7 @@ export default function LoginPage() {
                             />
                         </div>
 
-                        <div style={{ marginBottom: 24, position: 'relative' }}>
+                        <div style={{ marginBottom: 8, position: 'relative' }}>
                             <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
                                 Password
                             </label>
@@ -179,6 +230,24 @@ export default function LoginPage() {
                             </button>
                         </div>
 
+                        {/* Forgot Password Link */}
+                        <div style={{ textAlign: 'right', marginBottom: 20 }}>
+                            <button
+                                type="button"
+                                onClick={openForgotModal}
+                                style={{
+                                    background: 'none', border: 'none', cursor: 'pointer',
+                                    color: 'var(--accent-primary)', fontSize: '0.84rem', fontWeight: 600,
+                                    fontFamily: 'inherit', padding: 0,
+                                    transition: 'opacity 0.2s',
+                                }}
+                                onMouseEnter={e => (e.currentTarget.style.opacity = '0.8')}
+                                onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+                            >
+                                Forgot Password?
+                            </button>
+                        </div>
+
                         <button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%', padding: '13px 24px', fontSize: '1rem' }}>
                             {loading ? 'Signing in...' : 'Sign In'}
                         </button>
@@ -205,6 +274,148 @@ export default function LoginPage() {
                     </div>
                 </div>
             </div>
+
+            {/* Forgot Password Modal */}
+            {showForgotModal && (
+                <div style={{
+                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    zIndex: 1000, backdropFilter: 'blur(4px)',
+                    animation: 'fadeIn 0.2s ease',
+                }} onClick={() => setShowForgotModal(false)}>
+                    <div
+                        style={{
+                            background: 'white', borderRadius: 16, padding: '32px 28px',
+                            width: '100%', maxWidth: 420, margin: '0 16px',
+                            boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
+                            animation: 'fadeIn 0.3s ease',
+                        }}
+                        onClick={e => e.stopPropagation()}
+                    >
+                        {/* Modal Header */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+                            <div>
+                                <div style={{
+                                    width: 44, height: 44, borderRadius: 12,
+                                    background: 'var(--accent-light)', display: 'flex',
+                                    alignItems: 'center', justifyContent: 'center', marginBottom: 14,
+                                }}>
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                        <path d="m7 11V7a5 5 0 0 1 10 0v4" />
+                                    </svg>
+                                </div>
+                                <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+                                    Forgot Password?
+                                </h3>
+                                <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                                    Enter your email and we&apos;ll send you a reset link.
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setShowForgotModal(false)}
+                                style={{
+                                    background: 'var(--bg-secondary)', border: 'none', width: 32, height: 32,
+                                    borderRadius: 8, cursor: 'pointer', display: 'flex',
+                                    alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)',
+                                    flexShrink: 0, marginLeft: 12,
+                                }}
+                            >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleForgotPassword}>
+                            {/* Success message */}
+                            {forgotMessage && (
+                                <div style={{
+                                    background: 'var(--success-light)', border: '1px solid rgba(22,163,74,0.2)',
+                                    borderRadius: 8, padding: '12px 14px', marginBottom: 16,
+                                    color: 'var(--success)', fontSize: '0.85rem', lineHeight: 1.5,
+                                    display: 'flex', alignItems: 'flex-start', gap: 8,
+                                }}>
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 1 }}>
+                                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                                        <polyline points="22 4 12 14.01 9 11.01" />
+                                    </svg>
+                                    <span>{forgotMessage}</span>
+                                </div>
+                            )}
+
+                            {/* Error message */}
+                            {forgotError && (
+                                <div style={{
+                                    background: shouldRegister ? 'var(--info-light)' : 'var(--danger-light)',
+                                    border: `1px solid ${shouldRegister ? 'rgba(37,99,235,0.2)' : 'rgba(220,38,38,0.2)'}`,
+                                    borderRadius: 8, padding: '12px 14px', marginBottom: 16,
+                                    color: shouldRegister ? 'var(--info)' : 'var(--danger)',
+                                    fontSize: '0.85rem', lineHeight: 1.5,
+                                }}>
+                                    <div>{forgotError}</div>
+                                    {shouldRegister && (
+                                        <Link
+                                            href="/register"
+                                            style={{
+                                                display: 'inline-block', marginTop: 8,
+                                                color: 'var(--accent-primary)', fontWeight: 600,
+                                                fontSize: '0.88rem', textDecoration: 'none',
+                                            }}
+                                        >
+                                            Create an account →
+                                        </Link>
+                                    )}
+                                </div>
+                            )}
+
+                            {!forgotMessage && (
+                                <>
+                                    <div style={{ marginBottom: 18 }}>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                            Email address
+                                        </label>
+                                        <input
+                                            type="email"
+                                            className="input-field"
+                                            value={forgotEmail}
+                                            onChange={e => { setForgotEmail(e.target.value); setForgotError(''); setShouldRegister(false); }}
+                                            placeholder="you@example.com"
+                                            autoFocus
+                                            required
+                                        />
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        className="btn-primary"
+                                        disabled={forgotLoading}
+                                        style={{ width: '100%', padding: '12px 24px', fontSize: '0.95rem' }}
+                                    >
+                                        {forgotLoading ? (
+                                            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                                                <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
+                                                Sending...
+                                            </span>
+                                        ) : 'Send Reset Link'}
+                                    </button>
+                                </>
+                            )}
+
+                            {forgotMessage && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowForgotModal(false)}
+                                    className="btn-primary"
+                                    style={{ width: '100%', padding: '12px 24px', fontSize: '0.95rem' }}
+                                >
+                                    Back to Login
+                                </button>
+                            )}
+                        </form>
+                    </div>
+                </div>
+            )}
 
             <style jsx>{`
                 @media (max-width: 768px) {

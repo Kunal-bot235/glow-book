@@ -538,4 +538,96 @@ router.patch('/bookings/:id/complete', authenticateToken, requireRole('STYLIST')
     }
 });
 
+// GET /api/stylist/bank-details — get stylist's bank details
+router.get('/bank-details', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const stylist = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id },
+            include: { bankDetails: true },
+        });
+
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
+            return;
+        }
+
+        if (!stylist.bankDetails) {
+            res.json({ bankDetails: null });
+            return;
+        }
+
+        // Mask account number for security (show last 4 digits)
+        const masked = {
+            ...stylist.bankDetails,
+            accountNumber: '****' + stylist.bankDetails.accountNumber.slice(-4),
+        };
+
+        res.json({ bankDetails: masked });
+    } catch (error) {
+        console.error('Get bank details error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// PATCH /api/stylist/bank-details — update bank details (salon admin only)
+router.patch('/bank-details', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { accountHolderName, accountNumber, ifscCode, bankName } = req.body;
+
+        const stylist = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id },
+        });
+
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
+            return;
+        }
+
+        if (!stylist.isSalonAdmin) {
+            res.status(403).json({ error: 'Only salon admins can update bank details' });
+            return;
+        }
+
+        if (!accountHolderName || !accountNumber || !ifscCode || !bankName) {
+            res.status(400).json({ error: 'All bank detail fields are required' });
+            return;
+        }
+
+        // Validate IFSC
+        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode.toUpperCase())) {
+            res.status(400).json({ error: 'Invalid IFSC code format' });
+            return;
+        }
+
+        const bankDetails = await prisma.bankDetails.upsert({
+            where: { stylistId: stylist.id },
+            update: {
+                accountHolderName,
+                accountNumber,
+                ifscCode: ifscCode.toUpperCase(),
+                bankName,
+            },
+            create: {
+                stylistId: stylist.id,
+                accountHolderName,
+                accountNumber,
+                ifscCode: ifscCode.toUpperCase(),
+                bankName,
+            },
+        });
+
+        // Mask account number in response
+        res.json({
+            message: 'Bank details updated successfully',
+            bankDetails: {
+                ...bankDetails,
+                accountNumber: '****' + bankDetails.accountNumber.slice(-4),
+            },
+        });
+    } catch (error) {
+        console.error('Update bank details error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
 export { router as stylistRouter };

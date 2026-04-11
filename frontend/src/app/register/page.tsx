@@ -12,10 +12,23 @@ const MapPinIcon = () => (
     </svg>
 );
 
+const BankIcon = () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="1" y="5" width="22" height="14" rx="2" /><line x1="1" y1="10" x2="23" y2="10" />
+    </svg>
+);
+
 export default function RegisterPage() {
     const { register, user } = useAuth();
     const router = useRouter();
-    const [form, setForm] = useState({ name: '', email: '', password: '', role: 'CUSTOMER', city: 'Mumbai', phone: '', salonName: '', salonAddress: '', otp: '', salonCode: '', forMen: true, forWomen: true, forKids: false });
+    const [form, setForm] = useState({
+        name: '', email: '', password: '', role: 'CUSTOMER', city: 'Mumbai',
+        phone: '', salonName: '', salonAddress: '', otp: '', salonCode: '',
+        forMen: true, forWomen: true, forKids: false,
+        // Bank details
+        bankAccountHolder: '', bankAccountNumber: '', bankAccountNumberConfirm: '',
+        bankIfsc: '', bankName: '',
+    });
     const [hasInvite, setHasInvite] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
@@ -30,15 +43,53 @@ export default function RegisterPage() {
         else { setForm(f => ({ ...f, otp: '', salonCode: '' })); }
     }, [hasInvite]);
 
+    const isValidIFSC = (ifsc: string) => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc.toUpperCase());
+    const isCreatingNewSalon = form.role === 'STYLIST' && !hasInvite;
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
+
+        // Validate bank details for new salon creation
+        if (isCreatingNewSalon) {
+            if (!form.bankAccountHolder.trim()) {
+                setError('Account holder name is required'); return;
+            }
+            if (!form.bankAccountNumber.trim()) {
+                setError('Account number is required'); return;
+            }
+            if (form.bankAccountNumber !== form.bankAccountNumberConfirm) {
+                setError('Account numbers do not match'); return;
+            }
+            if (!form.bankIfsc.trim()) {
+                setError('IFSC code is required'); return;
+            }
+            if (!isValidIFSC(form.bankIfsc)) {
+                setError('Invalid IFSC code. Expected format: 4 letters + 0 + 6 alphanumeric (e.g., SBIN0001234)'); return;
+            }
+            if (!form.bankName.trim()) {
+                setError('Bank name is required'); return;
+            }
+        }
+
         setLoading(true);
         try {
-            const payload = { ...form };
-            if (payload.role === 'CUSTOMER') { payload.salonName = ''; payload.salonAddress = ''; payload.otp = ''; }
+            const payload: any = { ...form };
+            // Remove confirm field
+            delete payload.bankAccountNumberConfirm;
+
+            if (payload.role === 'CUSTOMER') {
+                payload.salonName = ''; payload.salonAddress = ''; payload.otp = '';
+                delete payload.bankAccountHolder; delete payload.bankAccountNumber;
+                delete payload.bankIfsc; delete payload.bankName;
+            }
             else if (payload.role === 'STYLIST') {
-                if (hasInvite) { payload.salonName = ''; payload.salonAddress = ''; }
+                if (hasInvite) {
+                    payload.salonName = ''; payload.salonAddress = '';
+                    // No bank details for invite-joined stylists
+                    delete payload.bankAccountHolder; delete payload.bankAccountNumber;
+                    delete payload.bankIfsc; delete payload.bankName;
+                }
                 else { payload.otp = ''; }
             }
             await register(payload);
@@ -236,6 +287,142 @@ export default function RegisterPage() {
                                         </div>
                                     </div>
                                 )}
+                            </div>
+                        )}
+
+                        {/* Bank Details Section - Only shown when creating a new salon */}
+                        {isCreatingNewSalon && (
+                            <div style={{
+                                marginBottom: 20, padding: 16,
+                                background: 'linear-gradient(135deg, #FEFCE8 0%, #FFF7ED 100%)',
+                                borderRadius: 12, border: '1px solid #FDE68A',
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+                                    <div style={{
+                                        width: 36, height: 36, borderRadius: 10,
+                                        background: 'white', display: 'flex',
+                                        alignItems: 'center', justifyContent: 'center',
+                                        border: '1px solid #FDE68A',
+                                        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+                                    }}>
+                                        <BankIcon />
+                                    </div>
+                                    <div>
+                                        <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                                            Bank Account Details
+                                        </h4>
+                                        <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
+                                            Required for receiving payments (₹10 platform fee per booking)
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                            Account Holder Name *
+                                        </label>
+                                        <input
+                                            className="input-field"
+                                            value={form.bankAccountHolder}
+                                            onChange={e => setForm(f => ({ ...f, bankAccountHolder: e.target.value }))}
+                                            placeholder="As per bank records"
+                                            required
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                            Account Number *
+                                        </label>
+                                        <input
+                                            type="password"
+                                            className="input-field"
+                                            value={form.bankAccountNumber}
+                                            onChange={e => setForm(f => ({ ...f, bankAccountNumber: e.target.value }))}
+                                            placeholder="Enter account number"
+                                            required
+                                            autoComplete="off"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                            Confirm Account Number *
+                                        </label>
+                                        <input
+                                            className="input-field"
+                                            value={form.bankAccountNumberConfirm}
+                                            onChange={e => setForm(f => ({ ...f, bankAccountNumberConfirm: e.target.value }))}
+                                            placeholder="Re-enter account number"
+                                            required
+                                            autoComplete="off"
+                                        />
+                                        {form.bankAccountNumberConfirm && form.bankAccountNumber !== form.bankAccountNumberConfirm && (
+                                            <p style={{ marginTop: 5, fontSize: '0.8rem', color: 'var(--danger)' }}>
+                                                Account numbers do not match
+                                            </p>
+                                        )}
+                                        {form.bankAccountNumberConfirm && form.bankAccountNumber === form.bankAccountNumberConfirm && (
+                                            <p style={{ marginTop: 5, fontSize: '0.8rem', color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                                Account numbers match
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                                IFSC Code *
+                                            </label>
+                                            <input
+                                                className="input-field"
+                                                value={form.bankIfsc}
+                                                onChange={e => setForm(f => ({ ...f, bankIfsc: e.target.value.toUpperCase() }))}
+                                                placeholder="e.g. SBIN0001234"
+                                                maxLength={11}
+                                                required
+                                                style={{ textTransform: 'uppercase' }}
+                                            />
+                                            {form.bankIfsc && !isValidIFSC(form.bankIfsc) && form.bankIfsc.length >= 4 && (
+                                                <p style={{ marginTop: 5, fontSize: '0.76rem', color: 'var(--warning)' }}>
+                                                    Format: 4 letters + 0 + 6 chars
+                                                </p>
+                                            )}
+                                            {form.bankIfsc && isValidIFSC(form.bankIfsc) && (
+                                                <p style={{ marginTop: 5, fontSize: '0.76rem', color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 3 }}>
+                                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                                    Valid IFSC
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                                                Bank Name *
+                                            </label>
+                                            <input
+                                                className="input-field"
+                                                value={form.bankName}
+                                                onChange={e => setForm(f => ({ ...f, bankName: e.target.value }))}
+                                                placeholder="e.g. State Bank"
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div style={{
+                                        padding: '10px 12px', background: 'white', borderRadius: 8,
+                                        border: '1px solid #FDE68A', fontSize: '0.78rem', color: 'var(--text-muted)',
+                                        lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: 6,
+                                    }}>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0, marginTop: 1 }}>
+                                            <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
+                                            <line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+                                        </svg>
+                                        <span>A flat <strong>₹10 platform fee</strong> will be deducted per booking. The remaining amount will be credited to this account.</span>
+                                    </div>
+                                </div>
                             </div>
                         )}
 

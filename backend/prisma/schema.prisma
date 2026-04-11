@@ -49,20 +49,21 @@ model Salon {
 }
 
 model Stylist {
-  id                  String    @id @default(uuid())
-  userId              String    @unique
-  user                User      @relation(fields: [userId], references: [id])
+  id                  String       @id @default(uuid())
+  userId              String       @unique
+  user                User         @relation(fields: [userId], references: [id])
   salonId             String?
-  salon               Salon?    @relation(fields: [salonId], references: [id])
+  salon               Salon?       @relation(fields: [salonId], references: [id])
   specialization      String?
-  workStartTime       String    @default("09:00")
-  workEndTime         String    @default("18:00")
-  slotDurationMins    Int       @default(30)
-  createdAt           DateTime  @default(now())
+  workStartTime       String       @default("09:00")
+  workEndTime         String       @default("18:00")
+  slotDurationMins    Int          @default(30)
+  createdAt           DateTime     @default(now())
   services            Service[]
   bookings            Booking[]
   onboardingCompleted Boolean?
-  isSalonAdmin        Boolean   @default(false)
+  isSalonAdmin        Boolean      @default(false)
+  bankDetails         BankDetails?
 }
 
 model Service {
@@ -135,4 +136,25 @@ model Rating {
   createdAt  DateTime @default(now())
 
   @@unique([fromUserId, bookingId])
+}
+
+model PasswordReset {
+  id        String   @id @default(uuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model BankDetails {
+  id                String   @id @default(uuid())
+  stylistId         String   @unique
+  stylist           Stylist  @relation(fields: [stylistId], references: [id])
+  accountHolderName String
+  accountNumber     String
+  ifscCode          String
+  bankName          String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }

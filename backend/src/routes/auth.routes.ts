@@ -1,7 +1,9 @@
 import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { AuthRequest, authenticateToken, generateToken } from '../middleware/auth';
+import { sendPasswordResetEmail } from '../lib/email';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -10,13 +12,33 @@ const generateSaloonId = (): string => {
     return `salon_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 };
 
+// Simple email format validation
+const isValidEmail = (email: string): boolean => {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+};
+
+// IFSC code validation (4 letters + 0 + 6 alphanumeric characters)
+const isValidIFSC = (ifsc: string): boolean => {
+    return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc.toUpperCase());
+};
+
 // POST /api/auth/register
 router.post('/register', async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { email, password, name, role, phone, city, salonName, salonAddress, otp, forMen, forWomen, forKids } = req.body;
+        const {
+            email, password, name, role, phone, city,
+            salonName, salonAddress, otp, forMen, forWomen, forKids,
+            // Bank details fields (required when creating a new salon)
+            bankAccountHolder, bankAccountNumber, bankIfsc, bankName
+        } = req.body;
 
         if (!email || !password || !name || !role) {
             res.status(400).json({ error: 'Email, password, name, and role are required' });
+            return;
+        }
+
+        if (!isValidEmail(email)) {
+            res.status(400).json({ error: 'Please enter a valid email address' });
             return;
         }
 
@@ -38,6 +60,19 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
         if (existing) {
             res.status(409).json({ error: 'Email already registered' });
             return;
+        }
+
+        // Validate bank details when creating a new salon
+        const isCreatingNewSalon = role === 'STYLIST' && salonName && salonAddress && !otp;
+        if (isCreatingNewSalon) {
+            if (!bankAccountHolder || !bankAccountNumber || !bankIfsc || !bankName) {
+                res.status(400).json({ error: 'Bank details are required when creating a new salon (Account Holder Name, Account Number, IFSC Code, Bank Name)' });
+                return;
+            }
+            if (!isValidIFSC(bankIfsc)) {
+                res.status(400).json({ error: 'Invalid IFSC code format. Expected format: 4 letters + 0 + 6 alphanumeric characters (e.g., SBIN0001234)' });
+                return;
+            }
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
@@ -112,7 +147,7 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                     });
                 }
 
-                await tx.stylist.create({
+                const stylist = await tx.stylist.create({
                     data: {
                         userId: user.id,
                         salonId: matchedSalonId, // Link to exactly this salon
@@ -124,6 +159,19 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                         isSalonAdmin,
                     },
                 });
+
+                // Create bank details if creating a new salon
+                if (isCreatingNewSalon && bankAccountHolder && bankAccountNumber && bankIfsc && bankName) {
+                    await tx.bankDetails.create({
+                        data: {
+                            stylistId: stylist.id,
+                            accountHolderName: bankAccountHolder,
+                            accountNumber: bankAccountNumber,
+                            ifscCode: bankIfsc.toUpperCase(),
+                            bankName: bankName,
+                        }
+                    });
+                }
             }
 
             return user;
@@ -208,6 +256,133 @@ router.post('/login', async (req: AuthRequest, res: Response): Promise<void> => 
 
     } catch (error) {
         console.error('Login error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+
+// POST /api/auth/forgot-password
+router.post('/forgot-password', async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { email } = req.body;
+
+        if (!email) {
+            res.status(400).json({ error: 'Email is required' });
+            return;
+        }
+
+        if (!isValidEmail(email)) {
+            res.status(400).json({ error: 'Please enter a valid email address' });
+            return;
+        }
+
+        // Check if user exists
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user) {
+            res.status(404).json({
+                error: 'No account found with this email. Please register.',
+                shouldRegister: true,
+            });
+            return;
+        }
+
+        // Generate secure reset token
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour expiry
+
+        // Invalidate any existing unused tokens for this email
+        await prisma.passwordReset.updateMany({
+            where: { email, used: false },
+            data: { used: true },
+        });
+
+        // Create new reset token
+        await prisma.passwordReset.create({
+            data: {
+                email,
+                token: resetToken,
+                expiresAt,
+            },
+        });
+
+        // Build reset link
+        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+        const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
+
+        // Send email
+        const emailSent = await sendPasswordResetEmail(email, resetLink);
+
+        if (!emailSent) {
+            res.status(500).json({ error: 'Failed to send reset email. Please try again later.' });
+            return;
+        }
+
+        res.json({
+            message: 'Password reset link has been sent to your email. Please check your inbox (and spam folder).',
+        });
+
+    } catch (error) {
+        console.error('Forgot password error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+
+// POST /api/auth/reset-password
+router.post('/reset-password', async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { token, newPassword } = req.body;
+
+        if (!token || !newPassword) {
+            res.status(400).json({ error: 'Token and new password are required' });
+            return;
+        }
+
+        if (newPassword.length < 6) {
+            res.status(400).json({ error: 'Password must be at least 6 characters' });
+            return;
+        }
+
+        // Find valid reset token
+        const resetRecord = await prisma.passwordReset.findUnique({
+            where: { token },
+        });
+
+        if (!resetRecord) {
+            res.status(400).json({ error: 'Invalid reset link. Please request a new one.' });
+            return;
+        }
+
+        if (resetRecord.used) {
+            res.status(400).json({ error: 'This reset link has already been used. Please request a new one.' });
+            return;
+        }
+
+        if (new Date() > resetRecord.expiresAt) {
+            res.status(400).json({ error: 'This reset link has expired. Please request a new one.' });
+            return;
+        }
+
+        // Hash new password and update user
+        const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+        await prisma.$transaction(async (tx) => {
+            await tx.user.update({
+                where: { email: resetRecord.email },
+                data: { password: hashedPassword },
+            });
+
+            await tx.passwordReset.update({
+                where: { id: resetRecord.id },
+                data: { used: true },
+            });
+        });
+
+        res.json({ message: 'Password reset successfully. You can now sign in with your new password.' });
+
+    } catch (error) {
+        console.error('Reset password error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

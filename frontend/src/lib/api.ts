@@ -38,6 +38,8 @@ export const api = {
     register: (body: any) => apiFetch('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
     login: (body: any) => apiFetch('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
     me: () => apiFetch('/auth/me'),
+    forgotPassword: (email: string) => apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+    resetPassword: (token: string, newPassword: string) => apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, newPassword }) }),
 
     // Salons
     getSalons: (params?: string) => apiFetch(`/salons${params ? `?${params}` : ''}`),
@@ -57,6 +59,10 @@ export const api = {
     removeService: (id: string) => apiFetch(`/stylist/services/${id}`, { method: 'DELETE' }),
     cancelStylistBooking: (id: string) => apiFetch(`/stylist/bookings/${id}/cancel`, { method: 'PATCH' }),
     completeStylistBooking: (id: string) => apiFetch(`/stylist/bookings/${id}/complete`, { method: 'PATCH' }),
+
+    // Bank Details
+    getBankDetails: () => apiFetch('/stylist/bank-details'),
+    updateBankDetails: (body: any) => apiFetch('/stylist/bank-details', { method: 'PATCH', body: JSON.stringify(body) }),
 
     // Notifications
     getNotifications: () => apiFetch('/notifications'),

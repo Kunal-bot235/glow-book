@@ -79,6 +79,11 @@ const LayoutIcon = () => (
         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="21" x2="9" y2="9" />
     </svg>
 );
+const BankCardIcon = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="1" y="5" width="22" height="14" rx="2" /><line x1="1" y1="10" x2="23" y2="10" />
+    </svg>
+);
 
 export default function DashboardPage() {
     const { user, loading: authLoading } = useAuth();
@@ -88,7 +93,7 @@ export default function DashboardPage() {
     const [staff, setStaff] = useState<any[]>([]);
     const [invites, setInvites] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'staff'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'staff' | 'bank'>('overview');
     const [ratingBooking, setRatingBooking] = useState<any>(null);
 
     const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 as number | string });
@@ -99,6 +104,14 @@ export default function DashboardPage() {
     const [newStaff, setNewStaff] = useState({ phone: '' });
     const [staffSaving, setStaffSaving] = useState(false);
     const [staffMsg, setStaffMsg] = useState('');
+
+    // Bank details state
+    const [bankDetails, setBankDetails] = useState<any>(null);
+    const [bankLoading, setBankLoading] = useState(false);
+    const [bankEditing, setBankEditing] = useState(false);
+    const [bankForm, setBankForm] = useState({ accountHolderName: '', accountNumber: '', ifscCode: '', bankName: '' });
+    const [bankSaving, setBankSaving] = useState(false);
+    const [bankMsg, setBankMsg] = useState('');
 
     useEffect(() => {
         if (authLoading) return;
@@ -128,8 +141,34 @@ export default function DashboardPage() {
                     if (res.ok) { const d = await res.json(); setStaff(d.staff); setInvites(d.invites || []); }
                 }
             } catch (e) { console.error('Failed to load staff', e); }
+            // Load bank details
+            try {
+                const bankData = await api.getBankDetails();
+                setBankDetails(bankData.bankDetails);
+            } catch (e) { console.error('Failed to load bank details', e); }
         } catch (err) { console.error(err); }
         finally { setLoading(false); }
+    };
+
+    const loadBankDetails = async () => {
+        setBankLoading(true);
+        try {
+            const data = await api.getBankDetails();
+            setBankDetails(data.bankDetails);
+        } catch (e) { console.error('Failed to load bank details', e); }
+        finally { setBankLoading(false); }
+    };
+
+    const saveBankDetails = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setBankSaving(true); setBankMsg('');
+        try {
+            const data = await api.updateBankDetails(bankForm);
+            setBankDetails(data.bankDetails);
+            setBankEditing(false);
+            setBankMsg('Bank details updated successfully!');
+        } catch (err: any) { setBankMsg(err.message || 'Failed to update bank details'); }
+        finally { setBankSaving(false); }
     };
 
     const saveHours = async () => {
@@ -225,6 +264,7 @@ export default function DashboardPage() {
         { id: 'services', label: 'Services', icon: <ScissorsIcon /> },
         { id: 'hours', label: 'Hours', icon: <ClockIcon /> },
         { id: 'staff', label: 'Staff', icon: <UsersIcon /> },
+        ...(user?.isSalonAdmin ? [{ id: 'bank' as const, label: 'Bank', icon: <BankCardIcon /> }] : []),
     ] as const;
 
     return (
@@ -536,6 +576,117 @@ export default function DashboardPage() {
                                     {staffSaving ? 'Sending...' : 'Send SMS Invite'}
                                 </button>
                                 {staffMsg && <p style={{ marginTop: 12, color: staffMsg.includes('success') || staffMsg.includes('sent') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem' }}>{staffMsg}</p>}
+                            </form>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Bank Details Tab */}
+            {activeTab === 'bank' && user?.isSalonAdmin && (
+                <div className="fade-in">
+                    <div className="section-heading">Bank Account Details</div>
+                    <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.5 }}>
+                        Payments from customers will be routed to this bank account after deducting a flat <strong style={{ color: 'var(--text-primary)' }}>₹10 platform fee</strong> per booking.
+                    </p>
+
+                    {bankDetails && !bankEditing ? (
+                        <div className="glass-card" style={{ padding: 24, maxWidth: 520 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                    <div style={{
+                                        width: 40, height: 40, borderRadius: 10,
+                                        background: 'var(--success-light)', display: 'flex',
+                                        alignItems: 'center', justifyContent: 'center',
+                                        color: 'var(--success)',
+                                    }}>
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>Bank Account Linked</h3>
+                                        <p style={{ fontSize: '0.8rem', color: 'var(--success)' }}>Active</p>
+                                    </div>
+                                </div>
+                                <button
+                                    className="btn-secondary"
+                                    onClick={() => {
+                                        setBankEditing(true);
+                                        setBankForm({
+                                            accountHolderName: bankDetails.accountHolderName || '',
+                                            accountNumber: '',
+                                            ifscCode: bankDetails.ifscCode || '',
+                                            bankName: bankDetails.bankName || '',
+                                        });
+                                        setBankMsg('');
+                                    }}
+                                    style={{ padding: '7px 16px', fontSize: '0.82rem' }}
+                                >
+                                    Edit
+                                </button>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                                {[
+                                    { label: 'Account Holder', value: bankDetails.accountHolderName },
+                                    { label: 'Account Number', value: bankDetails.accountNumber },
+                                    { label: 'IFSC Code', value: bankDetails.ifscCode },
+                                    { label: 'Bank Name', value: bankDetails.bankName },
+                                ].map((item) => (
+                                    <div key={item.label}>
+                                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>{item.label}</div>
+                                        <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>{item.value || '—'}</div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {bankMsg && (
+                                <p style={{ marginTop: 16, fontSize: '0.85rem', color: bankMsg.includes('success') ? 'var(--success)' : 'var(--danger)' }}>{bankMsg}</p>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="glass-card" style={{ padding: 24, maxWidth: 520 }}>
+                            <h3 style={{ fontWeight: 700, marginBottom: 18, fontSize: '1rem' }}>
+                                {bankDetails ? 'Update Bank Details' : 'Add Bank Details'}
+                            </h3>
+                            <form onSubmit={saveBankDetails}>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 }}>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Account Holder Name</label>
+                                        <input className="input-field" value={bankForm.accountHolderName} onChange={e => setBankForm(f => ({ ...f, accountHolderName: e.target.value }))} placeholder="As per bank records" required />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Account Number</label>
+                                        <input className="input-field" value={bankForm.accountNumber} onChange={e => setBankForm(f => ({ ...f, accountNumber: e.target.value }))} placeholder="Enter full account number" required />
+                                    </div>
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>IFSC Code</label>
+                                            <input className="input-field" value={bankForm.ifscCode} onChange={e => setBankForm(f => ({ ...f, ifscCode: e.target.value.toUpperCase() }))} placeholder="e.g. SBIN0001234" maxLength={11} required style={{ textTransform: 'uppercase' }} />
+                                            {bankForm.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bankForm.ifscCode.toUpperCase()) && bankForm.ifscCode.length >= 4 && (
+                                                <p style={{ marginTop: 4, fontSize: '0.76rem', color: 'var(--warning)' }}>Format: 4 letters + 0 + 6 chars</p>
+                                            )}
+                                        </div>
+                                        <div>
+                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Bank Name</label>
+                                            <input className="input-field" value={bankForm.bankName} onChange={e => setBankForm(f => ({ ...f, bankName: e.target.value }))} placeholder="e.g. State Bank" required />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div style={{ display: 'flex', gap: 10 }}>
+                                    <button type="submit" className="btn-primary" disabled={bankSaving}>
+                                        {bankSaving ? 'Saving...' : 'Save Bank Details'}
+                                    </button>
+                                    {bankEditing && (
+                                        <button type="button" className="btn-secondary" onClick={() => { setBankEditing(false); setBankMsg(''); }}>
+                                            Cancel
+                                        </button>
+                                    )}
+                                </div>
+                                {bankMsg && (
+                                    <p style={{ marginTop: 12, fontSize: '0.85rem', color: bankMsg.includes('success') ? 'var(--success)' : 'var(--danger)' }}>{bankMsg}</p>
+                                )}
                             </form>
                         </div>
                     )}
