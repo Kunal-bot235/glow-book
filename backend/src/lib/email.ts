@@ -16,6 +16,8 @@
 
 import nodemailer from 'nodemailer';
 
+console.log('[Email] Module loaded — v3 (Brevo HTTP API + Gmail SMTP fallback)');
+
 const emailHtml = (resetLink: string) => `
     <div style="font-family: 'Inter', Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px; background: #fff; border-radius: 12px; border: 1px solid #E7E5E4;">
         <div style="text-align: center; margin-bottom: 24px;">
