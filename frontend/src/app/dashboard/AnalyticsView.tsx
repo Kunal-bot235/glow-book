@@ -80,7 +80,8 @@ export function AnalyticsView() {
                             <Tooltip
                                 cursor={{ stroke: '#B5485B', strokeWidth: 1, strokeDasharray: '4 4' }}
                                 contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}
-                                formatter={(value) => [`₹${Number(value)}`, 'Revenue']}
+                                // formatter={(value) => [`₹${Number(value)}`, 'Revenue']}
+                                formatter={(value) => [`₹${Number(value ?? 0)}`, 'Revenue']}
                             />
                             <Line
                                 type="monotone"
