@@ -63,31 +63,31 @@ export function AnalyticsView() {
                     <ResponsiveContainer width="100%" height="100%">
                         <LineChart data={overview.trends}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
-                            <XAxis 
-                                dataKey="date" 
-                                axisLine={false} 
-                                tickLine={false} 
-                                tick={{ fill: '#6b7280', fontSize: 12 }} 
-                                dy={10} 
+                            <XAxis
+                                dataKey="date"
+                                axisLine={false}
+                                tickLine={false}
+                                tick={{ fill: '#6b7280', fontSize: 12 }}
+                                dy={10}
                             />
-                            <YAxis 
-                                axisLine={false} 
-                                tickLine={false} 
+                            <YAxis
+                                axisLine={false}
+                                tickLine={false}
                                 tick={{ fill: '#6b7280', fontSize: 12 }}
                                 tickFormatter={(val) => `₹${val}`}
                                 dx={-10}
                             />
-                            <Tooltip 
+                            <Tooltip
                                 cursor={{ stroke: '#B5485B', strokeWidth: 1, strokeDasharray: '4 4' }}
                                 contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}
-                                formatter={(value: number) => [`₹${value}`, 'Revenue']}
+                                formatter={(value) => [`₹${Number(value)}`, 'Revenue']}
                             />
-                            <Line 
-                                type="monotone" 
-                                dataKey="revenue" 
-                                stroke="#B5485B" 
-                                strokeWidth={3} 
-                                dot={{ fill: '#B5485B', strokeWidth: 2, r: 4 }} 
+                            <Line
+                                type="monotone"
+                                dataKey="revenue"
+                                stroke="#B5485B"
+                                strokeWidth={3}
+                                dot={{ fill: '#B5485B', strokeWidth: 2, r: 4 }}
                                 activeDot={{ r: 6, strokeWidth: 0 }}
                             />
                         </LineChart>
