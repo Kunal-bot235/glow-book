@@ -1,8 +1,11 @@
 import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
-import { generateSlots } from '../lib/slots';
-import { notifyStylist, addCustomerSSEClient } from '../lib/sse';
+import { generateDynamicSlots } from '../lib/dynamicSlots';
+import { calculateBookingFee } from '../lib/feeCalculator';
+import { handleServiceDelay } from '../lib/delayHandler';
+import { notifyStylist, addCustomerSSEClient, notifyCustomer } from '../lib/sse';
+import { processLapsedBookings } from '../lib/autoDelay';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -24,7 +27,18 @@ router.get('/stream', authenticateToken, requireRole('CUSTOMER'), async (req: Au
     }
 });
 
-// GET /api/bookings/slots — get available slots for a stylist on a date
+// GET /api/bookings/fee-check — check if user needs to pay a convenience fee
+router.get('/fee-check', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const feeResult = await calculateBookingFee(req.user!.id);
+        res.json(feeResult);
+    } catch (error) {
+        console.error('Fee check error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// GET /api/bookings/slots — get available slots (dynamic generation)
 router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
     try {
         const { stylistId, date, serviceDuration } = req.query;
@@ -44,96 +58,136 @@ router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
         }
 
         const duration = serviceDuration ? parseInt(serviceDuration as string) : stylist.slotDurationMins;
+        const bufferTime = stylist.bufferTimeMins;
 
-        // Get existing confirmed bookings for this stylist on this date
+        // Get existing bookings for this stylist on this date (with scheduling fields)
         const existingBookings = await prisma.booking.findMany({
             where: {
                 stylistId: stylistId as string,
                 date: date as string,
-                status: { in: ['CONFIRMED', 'WALKIN'] },
+                status: { in: ['CONFIRMED', 'DELAYED', 'RESCHEDULED'] },
             },
-            select: { startTime: true, endTime: true },
+            select: {
+                startTime: true,
+                endTime: true,
+                serviceDuration: true,
+                bufferTime: true,
+                status: true,
+            },
         });
 
-        const slots = generateSlots(
+        // Use dynamic slot generation with buffer time
+        const slots = generateDynamicSlots(
             stylist.workStartTime,
             stylist.workEndTime,
             duration,
+            bufferTime,
             existingBookings,
-            stylist.slotDurationMins,
             date as string
         );
 
-        res.json({ slots, stylist: { workStartTime: stylist.workStartTime, workEndTime: stylist.workEndTime } });
+        res.json({
+            slots,
+            stylist: {
+                workStartTime: stylist.workStartTime,
+                workEndTime: stylist.workEndTime,
+                bufferTimeMins: stylist.bufferTimeMins,
+            },
+        });
     } catch (error) {
         console.error('Slots error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-// POST /api/bookings — create a booking (transactional, prevents double booking)
+// POST /api/bookings — create a booking (SaaS model: no platform fee on service price)
 router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { stylistId, serviceId, salonId, date, startTime, endTime, paymentMethod, razorpayPaymentId } = req.body;
+        const { stylistId, serviceId, salonId, date, startTime, endTime, razorpayPaymentId } = req.body;
 
         if (!stylistId || !serviceId || !salonId || !date || !startTime || !endTime) {
             res.status(400).json({ error: 'All booking fields are required' });
             return;
         }
 
-        const method = paymentMethod || 'CASH';
+        // Fetch service details
         const service = await prisma.service.findUnique({ where: { id: serviceId } });
         if (!service) {
             res.status(404).json({ error: 'Service not found' });
             return;
         }
 
-        const basePrice = service.price;
-        const platformFee = 10;
-        const pgFee = (basePrice + platformFee) * 0.02;
-        const gst = (platformFee + pgFee) * 0.18;
-        const totalPrice = Math.round(basePrice + platformFee + pgFee + gst);
+        // Fetch stylist for buffer time
+        const stylist = await prisma.stylist.findUnique({ where: { id: stylistId } });
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist not found' });
+            return;
+        }
 
-        // Reject bookings for slots that have already passed
-        const slotDate = new Date(`${date}T${startTime}:00+05:30`); // IST
+        // ─── Convenience fee calculation ───
+        // In the SaaS model, the totalPrice is the SERVICE PRICE only (paid directly at salon).
+        // The convenience fee (if any) is a separate small charge collected online.
+        const feeResult = await calculateBookingFee(req.user!.id);
+
+        // If fee is required but no Razorpay payment was provided, reject
+        if (feeResult.feeRequired && feeResult.feeAmount > 0 && !razorpayPaymentId) {
+            res.status(400).json({
+                error: 'Convenience fee payment is required. Please complete payment first.',
+                feeRequired: true,
+                feeAmount: feeResult.feeAmount,
+            });
+            return;
+        }
+
+        const totalPrice = service.price; // Service price — paid at salon
+
+        const slotDate = new Date(`${date}T${startTime}:00+05:30`);
         const now = new Date();
+
+        // Check if this slot rolls over midnight
+        const { timeToMinutes } = await import('../lib/dynamicSlots');
+        const stylistWorkStartMin = timeToMinutes(stylist.workStartTime);
+        const stylistWorkEndMin = timeToMinutes(stylist.workEndTime);
+        const isOvernight = stylistWorkEndMin <= stylistWorkStartMin;
+        const bookingStartMin = timeToMinutes(startTime);
+
+        if (isOvernight && bookingStartMin < stylistWorkStartMin) {
+            // It's the morning of the overnight shift, push the date forward 1 day
+            slotDate.setDate(slotDate.getDate() + 1);
+        }
+
         if (slotDate.getTime() <= now.getTime()) {
             res.status(400).json({ error: 'Cannot book a slot that has already passed' });
             return;
         }
 
-        // Cancellation deadline: 2 hours before slot
-        // If booked within the 2-hour window (slot is soon), fall back to 30 min before slot.
-        // If booked within 30 min of the slot, allow cancellation up to 5 min before.
-        // The deadline is always guaranteed to be in the future at creation time.
+        // ─── Cancellation deadline logic ───
         const cancHours = 2;
         let cancellationDeadlineTime = slotDate.getTime() - cancHours * 60 * 60 * 1000;
 
         if (cancellationDeadlineTime <= now.getTime()) {
-            // Slot is within 2 hours — use 30 min before as deadline
             const thirtyMinBefore = slotDate.getTime() - 30 * 60 * 1000;
             if (thirtyMinBefore > now.getTime()) {
                 cancellationDeadlineTime = thirtyMinBefore;
             } else {
-                // Within 30 min of slot — give at least 5 min window (or until 1 min before slot)
                 const fiveMinBefore = slotDate.getTime() - 5 * 60 * 1000;
-                const oneMinBefore  = slotDate.getTime() - 1 * 60 * 1000;
+                const oneMinBefore = slotDate.getTime() - 1 * 60 * 1000;
                 cancellationDeadlineTime = Math.min(
-                    Math.max(fiveMinBefore, now.getTime() + 60 * 1000), // at least 1 min from now
-                    oneMinBefore // never past the slot itself
+                    Math.max(fiveMinBefore, now.getTime() + 60 * 1000),
+                    oneMinBefore
                 );
             }
         }
         const cancellationDeadline = new Date(cancellationDeadlineTime);
 
-        // Use transaction to prevent double booking
+        // ─── Create booking in transaction (prevents double booking) ───
         const booking = await prisma.$transaction(async (tx) => {
             // Check for conflicting bookings
             const conflict = await tx.booking.findFirst({
                 where: {
                     stylistId,
                     date,
-                    status: { in: ['CONFIRMED', 'WALKIN'] },
+                    status: { in: ['CONFIRMED', 'DELAYED', 'RESCHEDULED'] },
                     OR: [
                         {
                             AND: [
@@ -158,10 +212,18 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
                     date,
                     startTime,
                     endTime,
-                    paymentMethod: method,
-                    razorpayPaymentId,
-                    status: 'CONFIRMED',
+                    // ─── SaaS pricing ───
+                    paymentMethod: feeResult.feeRequired ? 'ONLINE' : 'DIRECT',
+                    paymentMode: 'DIRECT', // Service is always paid at salon
                     totalPrice,
+                    bookingFeePaid: feeResult.feeRequired && !!razorpayPaymentId,
+                    bookingFeeAmount: feeResult.feeRequired ? feeResult.feeAmount : 0,
+                    feeWaivedDuringPromo: !feeResult.feeRequired,
+                    razorpayPaymentId: razorpayPaymentId || null,
+                    // ─── Scheduling ───
+                    serviceDuration: service.durationMins,
+                    bufferTime: stylist.bufferTimeMins,
+                    status: 'CONFIRMED',
                     cancellationDeadline,
                 },
                 include: {
@@ -173,7 +235,6 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
         });
 
         // Create notification for stylist
-        const stylist = await prisma.stylist.findUnique({ where: { id: stylistId } });
         if (stylist) {
             await prisma.notification.create({
                 data: {
@@ -198,6 +259,7 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
 // GET /api/bookings/my — customer's bookings
 router.get('/my', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
     try {
+        await processLapsedBookings(req.user!.id, 'CUSTOMER');
         const bookings = await prisma.booking.findMany({
             where: { customerId: req.user!.id },
             include: {
@@ -269,10 +331,46 @@ router.patch('/:id/cancel', authenticateToken, async (req: AuthRequest, res: Res
         });
 
         notifyStylist(booking.stylistId, 'dashboardUpdate', { type: 'BOOKING_CANCELLED', bookingId: updated.id });
+        notifyCustomer(req.user!.id, 'bookingUpdate', { type: 'CANCELLED', bookingId: updated.id });
         res.json({ booking: updated });
     } catch (error) {
         console.error('Cancel error:', error);
         res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// PATCH /api/bookings/:id/delay — report a delay (stylist endpoint)
+router.patch('/:id/delay', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { newEndTime } = req.body;
+        if (!newEndTime) {
+            res.status(400).json({ error: 'newEndTime is required (HH:MM format)' });
+            return;
+        }
+
+        // Verify the stylist owns this booking
+        const stylist = await prisma.stylist.findUnique({ where: { userId: req.user!.id } });
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
+            return;
+        }
+
+        const booking = await prisma.booking.findUnique({ where: { id: req.params.id } });
+        if (!booking || booking.stylistId !== stylist.id) {
+            res.status(404).json({ error: 'Booking not found' });
+            return;
+        }
+
+        // Process delay and auto-shift subsequent bookings
+        const affectedBookings = await handleServiceDelay(req.params.id, newEndTime);
+
+        res.json({
+            message: `Delay processed. ${affectedBookings.length} subsequent booking(s) rescheduled.`,
+            affectedBookings,
+        });
+    } catch (error: any) {
+        console.error('Delay error:', error);
+        res.status(500).json({ error: error.message || 'Internal server error' });
     }
 });
 

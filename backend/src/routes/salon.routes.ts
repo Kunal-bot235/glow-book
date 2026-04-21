@@ -4,7 +4,7 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 const router = Router();
 
-// GET /api/salons — list salons with filtering
+// GET /api/salons — list salons with filtering, featured salons first
 router.get('/', async (req: Request, res: Response): Promise<void> => {
     try {
         const { city, search, forMen, forWomen, forKids } = req.query;
@@ -27,9 +27,10 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
             where,
             include: {
                 stylists: {
-                    select: { 
+                    select: {
                         id: true, specialization: true, workStartTime: true, workEndTime: true,
-                        user: { select: { avgRating: true, totalRatings: true } }
+                        bufferTimeMins: true,
+                        user: { select: { avgRating: true, totalRatings: true } },
                     },
                 },
                 services: {
@@ -39,14 +40,19 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
                     select: { bookings: true },
                 },
             },
-            orderBy: { rating: 'desc' },
+            // Featured salons appear first, then by rating
+            orderBy: [
+                { listingPriority: 'desc' },
+                { isFeatured: 'desc' },
+                { rating: 'desc' },
+            ],
         });
 
         const salonsWithRatings = salons.map(salon => {
             const stylistsWithRating = salon.stylists.filter((s: any) => s.user.totalRatings > 0);
             let dynamicRating = 0.0;
             let totalReviews = 0;
-            
+
             if (stylistsWithRating.length > 0) {
                 const sum = stylistsWithRating.reduce((acc: number, curr: any) => acc + (curr.user.avgRating * curr.user.totalRatings), 0);
                 totalReviews = stylistsWithRating.reduce((acc: number, curr: any) => acc + curr.user.totalRatings, 0);
@@ -55,7 +61,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
             return {
                 ...salon,
                 rating: dynamicRating,
-                totalReviews
+                totalReviews,
             };
         });
 
@@ -96,7 +102,13 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
             dynamicRating = Number((sum / totalReviews).toFixed(1));
         }
 
-        res.json({ salon: { ...salon, rating: dynamicRating, totalReviews } });
+        res.json({
+            salon: {
+                ...salon,
+                rating: dynamicRating,
+                totalReviews,
+            },
+        });
     } catch (error) {
         console.error('Salon detail error:', error);
         res.status(500).json({ error: 'Internal server error' });

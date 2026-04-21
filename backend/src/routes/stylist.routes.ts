@@ -4,13 +4,15 @@ import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth'
 import bcrypt from 'bcryptjs';
 import twilio from 'twilio';
 import { addSSEClient, notifyStylist, notifyCustomer } from '../lib/sse';
+import { processLapsedBookings } from '../lib/autoDelay';
 
 const prisma = new PrismaClient();
 const router = Router();
 
-// GET /api/stylist/dashboard — stylist's bookings
+// GET /api/stylist/dashboard — stylist's bookings + subscription info
 router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
+        await processLapsedBookings(req.user!.id, 'STYLIST');
         const stylist = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
             include: { salon: true }
@@ -21,7 +23,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             return;
         }
 
-        const today = new Date().toISOString().split('T')[0];
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
         const todayBookings = await prisma.booking.findMany({
             where: { stylistId: stylist.id, date: today },
@@ -29,14 +31,29 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
                 customer: { select: { id: true, name: true, phone: true } },
                 service: true,
             },
-            orderBy: { startTime: 'asc' },
+            orderBy: { startTime: 'asc' }, // DB sort is ABC (01:00 before 20:00)
         });
+
+        const { timeToMinutes } = await import('../lib/dynamicSlots');
+        const workStartMin = timeToMinutes(stylist.workStartTime);
+        const workEndMin = timeToMinutes(stylist.workEndTime);
+        const isOvernight = workEndMin <= workStartMin;
+
+        if (isOvernight) {
+             todayBookings.sort((a, b) => {
+                 let aMin = timeToMinutes(a.startTime);
+                 let bMin = timeToMinutes(b.startTime);
+                 if (aMin < workStartMin) aMin += 1440;
+                 if (bMin < workStartMin) bMin += 1440;
+                 return aMin - bMin;
+             });
+        }
 
         const upcomingBookings = await prisma.booking.findMany({
             where: {
                 stylistId: stylist.id,
                 date: { gt: today },
-                status: 'CONFIRMED',
+                status: { in: ['CONFIRMED', 'RESCHEDULED'] },
             },
             include: {
                 customer: { select: { id: true, name: true, phone: true } },
@@ -46,20 +63,39 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             take: 20,
         });
 
-        const upcomingEarnings = upcomingBookings.reduce((sum, b) => sum + Number(b.totalPrice), 0);
-        const todayCompletedEarnings = todayBookings.filter(b => b.status === 'COMPLETED').reduce((sum, b) => sum + Number(b.totalPrice), 0);
-        const totalEarnings = todayCompletedEarnings + upcomingEarnings;
+        // Earnings only from completed services (service price, not convenience fee)
+        const todayCompletedEarnings = todayBookings
+            .filter(b => b.status === 'COMPLETED')
+            .reduce((sum, b) => sum + Number(b.totalPrice), 0);
 
         const stats = {
             todayTotal: todayBookings.length,
             todayConfirmed: todayBookings.filter(b => b.status === 'CONFIRMED').length,
             todayCompleted: todayBookings.filter(b => b.status === 'COMPLETED').length,
             todayCancelled: todayBookings.filter(b => b.status === 'CANCELLED').length,
+            todayDelayed: todayBookings.filter(b => b.status === 'DELAYED').length,
             upcomingCount: upcomingBookings.length,
-            totalEarnings: totalEarnings.toFixed(2),
+            totalEarnings: todayCompletedEarnings.toFixed(2),
         };
 
-        res.json({ stylist, salon: stylist.salon, todayBookings, upcomingBookings, stats });
+        // Subscription info for the salon
+        const subscriptionInfo = stylist.salon ? {
+            plan: stylist.salon.subscriptionPlan,
+            status: stylist.salon.subscriptionStatus,
+            startDate: stylist.salon.subscriptionStartDate,
+            endDate: stylist.salon.subscriptionEndDate,
+            isFeatured: stylist.salon.isFeatured,
+            features: stylist.salon.featuresEnabled,
+        } : null;
+
+        res.json({
+            stylist,
+            salon: stylist.salon,
+            todayBookings,
+            upcomingBookings,
+            stats,
+            subscription: subscriptionInfo,
+        });
     } catch (error) {
         console.error('Dashboard error:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -81,9 +117,8 @@ router.get('/dashboard/stream', authenticateToken, requireRole('STYLIST'), async
         res.setHeader('Content-Type', 'text/event-stream');
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Connection', 'keep-alive');
-        res.flushHeaders(); // flush headers to establish SSE
+        res.flushHeaders();
 
-        // Send an initial connected message
         res.write(`data: ${JSON.stringify({ message: 'Connected' })}\n\n`);
 
         addSSEClient(stylist.id, res);
@@ -131,7 +166,6 @@ router.post('/salon-code', authenticateToken, requireRole('STYLIST'), async (req
             return;
         }
 
-        // Check if code is already taken by another salon
         const existing = await prisma.salon.findUnique({
             where: { salonCode: code }
         });
@@ -208,14 +242,10 @@ router.post('/staff', authenticateToken, requireRole('STYLIST'), async (req: Aut
             return;
         }
 
-        // Generate 6-digit OTP
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-        // Expire in 24 hours
         const expiresAt = new Date();
         expiresAt.setHours(expiresAt.getHours() + 24);
 
-        // Upsert invite
         const invite = await prisma.invite.upsert({
             where: { phone },
             update: { otp, salonId: admin.salonId, expiresAt, used: false },
@@ -330,10 +360,10 @@ router.delete('/invites/:id', authenticateToken, requireRole('STYLIST'), async (
     }
 });
 
-// PATCH /api/stylist/hours — update working hours
+// PATCH /api/stylist/hours — update working hours + buffer time
 router.patch('/hours', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { workStartTime, workEndTime, slotDurationMins } = req.body;
+        const { workStartTime, workEndTime, slotDurationMins, bufferTimeMins } = req.body;
 
         const stylist = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
@@ -350,6 +380,7 @@ router.patch('/hours', authenticateToken, requireRole('STYLIST'), async (req: Au
                 ...(workStartTime && { workStartTime }),
                 ...(workEndTime && { workEndTime }),
                 ...(slotDurationMins && { slotDurationMins }),
+                ...(bufferTimeMins !== undefined && { bufferTimeMins: Math.max(0, Number(bufferTimeMins)) }),
             },
         });
 
@@ -474,8 +505,8 @@ router.patch('/bookings/:id/cancel', authenticateToken, requireRole('STYLIST'), 
             return;
         }
 
-        if (!['CONFIRMED', 'WALKIN'].includes(booking.status)) {
-            res.status(400).json({ error: 'Only confirmed/walk-in bookings can be cancelled' });
+        if (!['CONFIRMED', 'DELAYED', 'RESCHEDULED'].includes(booking.status)) {
+            res.status(400).json({ error: 'Only confirmed/delayed/rescheduled bookings can be cancelled' });
             return;
         }
 
@@ -495,6 +526,7 @@ router.patch('/bookings/:id/cancel', authenticateToken, requireRole('STYLIST'), 
         }
 
         notifyStylist(stylist.id, 'dashboardUpdate', { type: 'BOOKING_CANCELLED', bookingId: updated.id });
+        notifyCustomer(booking.customerId, 'bookingUpdate', { type: 'CANCELLED', bookingId: updated.id });
         res.json({ booking: updated });
     } catch (error) {
         console.error('Cancel booking error:', error);
@@ -538,95 +570,38 @@ router.patch('/bookings/:id/complete', authenticateToken, requireRole('STYLIST')
     }
 });
 
-// GET /api/stylist/bank-details — get stylist's bank details
-router.get('/bank-details', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+// PATCH /api/stylist/bookings/:id/delay — report a service delay
+router.patch('/bookings/:id/delay', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const stylist = await prisma.stylist.findUnique({
-            where: { userId: req.user!.id },
-            include: { bankDetails: true },
-        });
+        const { newEndTime } = req.body;
+        if (!newEndTime) {
+            res.status(400).json({ error: 'newEndTime is required (HH:MM format)' });
+            return;
+        }
 
+        const stylist = await prisma.stylist.findUnique({ where: { userId: req.user!.id } });
         if (!stylist) {
             res.status(404).json({ error: 'Stylist profile not found' });
             return;
         }
 
-        if (!stylist.bankDetails) {
-            res.json({ bankDetails: null });
+        const booking = await prisma.booking.findUnique({ where: { id: req.params.id } });
+        if (!booking || booking.stylistId !== stylist.id) {
+            res.status(404).json({ error: 'Booking not found' });
             return;
         }
 
-        // Mask account number for security (show last 4 digits)
-        const masked = {
-            ...stylist.bankDetails,
-            accountNumber: '****' + stylist.bankDetails.accountNumber.slice(-4),
-        };
+        // Import and use delay handler
+        const { handleServiceDelay } = await import('../lib/delayHandler');
+        const affectedBookings = await handleServiceDelay(req.params.id, newEndTime);
 
-        res.json({ bankDetails: masked });
-    } catch (error) {
-        console.error('Get bank details error:', error);
-        res.status(500).json({ error: 'Internal server error' });
-    }
-});
-
-// PATCH /api/stylist/bank-details — update bank details (salon admin only)
-router.patch('/bank-details', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
-    try {
-        const { accountHolderName, accountNumber, ifscCode, bankName } = req.body;
-
-        const stylist = await prisma.stylist.findUnique({
-            where: { userId: req.user!.id },
-        });
-
-        if (!stylist) {
-            res.status(404).json({ error: 'Stylist profile not found' });
-            return;
-        }
-
-        if (!stylist.isSalonAdmin) {
-            res.status(403).json({ error: 'Only salon admins can update bank details' });
-            return;
-        }
-
-        if (!accountHolderName || !accountNumber || !ifscCode || !bankName) {
-            res.status(400).json({ error: 'All bank detail fields are required' });
-            return;
-        }
-
-        // Validate IFSC
-        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode.toUpperCase())) {
-            res.status(400).json({ error: 'Invalid IFSC code format' });
-            return;
-        }
-
-        const bankDetails = await prisma.bankDetails.upsert({
-            where: { stylistId: stylist.id },
-            update: {
-                accountHolderName,
-                accountNumber,
-                ifscCode: ifscCode.toUpperCase(),
-                bankName,
-            },
-            create: {
-                stylistId: stylist.id,
-                accountHolderName,
-                accountNumber,
-                ifscCode: ifscCode.toUpperCase(),
-                bankName,
-            },
-        });
-
-        // Mask account number in response
         res.json({
-            message: 'Bank details updated successfully',
-            bankDetails: {
-                ...bankDetails,
-                accountNumber: '****' + bankDetails.accountNumber.slice(-4),
-            },
+            message: `Delay processed. ${affectedBookings.length} subsequent booking(s) rescheduled.`,
+            affectedBookings,
         });
-    } catch (error) {
-        console.error('Update bank details error:', error);
-        res.status(500).json({ error: 'Internal server error' });
+    } catch (error: any) {
+        console.error('Delay error:', error);
+        res.status(500).json({ error: error.message || 'Internal server error' });
     }
 });
 

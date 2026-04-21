@@ -50,6 +50,7 @@ export const api = {
     createBooking: (body: any) => apiFetch('/bookings', { method: 'POST', body: JSON.stringify(body) }),
     getMyBookings: () => apiFetch('/bookings/my'),
     cancelBooking: (id: string) => apiFetch(`/bookings/${id}/cancel`, { method: 'PATCH' }),
+    checkBookingFee: () => apiFetch('/bookings/fee-check'),
 
     // Stylist
     getDashboard: () => apiFetch('/stylist/dashboard'),
@@ -59,10 +60,25 @@ export const api = {
     removeService: (id: string) => apiFetch(`/stylist/services/${id}`, { method: 'DELETE' }),
     cancelStylistBooking: (id: string) => apiFetch(`/stylist/bookings/${id}/cancel`, { method: 'PATCH' }),
     completeStylistBooking: (id: string) => apiFetch(`/stylist/bookings/${id}/complete`, { method: 'PATCH' }),
+    reportDelay: (id: string, newEndTime: string) => apiFetch(`/stylist/bookings/${id}/delay`, { method: 'PATCH', body: JSON.stringify({ newEndTime }) }),
 
-    // Bank Details
-    getBankDetails: () => apiFetch('/stylist/bank-details'),
-    updateBankDetails: (body: any) => apiFetch('/stylist/bank-details', { method: 'PATCH', body: JSON.stringify(body) }),
+    // Subscriptions
+    getSubscriptionPlans: () => apiFetch('/subscriptions/plans'),
+    getCurrentSubscription: () => apiFetch('/subscriptions/current'),
+    createSubscriptionOrder: (plan: string) => apiFetch('/subscriptions/create-order', { method: 'POST', body: JSON.stringify({ plan }) }),
+    verifySubscriptionPayment: (data: any) => apiFetch('/subscriptions/verify', { method: 'POST', body: JSON.stringify(data) }),
+    getSubscriptionHistory: () => apiFetch('/subscriptions/history'),
+
+    // Analytics & Customers
+    getAnalyticsOverview: () => apiFetch('/analytics/overview'),
+    getRepeatCustomers: () => apiFetch('/customers/repeat'),
+
+    // Admin
+    getAdminSettings: () => apiFetch('/admin/settings'),
+    updateAdminSettings: (settings: any) => apiFetch('/admin/settings', { method: 'PATCH', body: JSON.stringify(settings) }),
+    getAdminSubscriptions: () => apiFetch('/admin/subscriptions'),
+    getAdminStats: () => apiFetch('/admin/stats'),
+    toggleFeatured: (salonId: string) => apiFetch(`/admin/salons/${salonId}/feature`, { method: 'PATCH' }),
 
     // Notifications
     getNotifications: () => apiFetch('/notifications'),

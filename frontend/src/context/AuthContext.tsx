@@ -8,7 +8,7 @@ interface User {
     id: string;
     email: string;
     name: string;
-    role: 'CUSTOMER' | 'STYLIST';
+    role: 'CUSTOMER' | 'STYLIST' | 'ADMIN';
     city: string;
     isSalonAdmin?: boolean;
 }

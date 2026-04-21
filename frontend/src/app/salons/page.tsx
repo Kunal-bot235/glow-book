@@ -30,9 +30,9 @@ const ScissorsIcon = () => (
         <line x1="8.12" y1="8.12" x2="12" y2="12" />
     </svg>
 );
-const PriceIcon = () => (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+const StarIcon = () => (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
 );
 
@@ -178,7 +178,17 @@ export default function SalonsPage() {
                                             position: 'absolute', inset: 0,
                                             background: 'linear-gradient(to top, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.1) 60%, transparent 100%)',
                                         }} />
-                                        <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 5 }}>
+                                        <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                            {salon.isFeatured && (
+                                                <span style={{
+                                                    background: 'linear-gradient(135deg, #F59E0B, #EF4444)',
+                                                    color: 'white', padding: '3px 10px', borderRadius: 20,
+                                                    fontSize: '0.7rem', fontWeight: 700, display: 'inline-flex',
+                                                    alignItems: 'center', gap: 3,
+                                                }}>
+                                                    <StarIcon /> Featured
+                                                </span>
+                                            )}
                                             {salon.forMen && <span className="badge badge-blue">Men</span>}
                                             {salon.forWomen && <span className="badge badge-purple">Women</span>}
                                             {salon.forKids && <span className="badge badge-warning">Kids</span>}

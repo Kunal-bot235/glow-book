@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { api, apiFetch } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { RatingDialog } from '@/components/RatingDialog';
+import Script from 'next/script';
+import { AnalyticsView } from './AnalyticsView';
 
 // SVG Icon library
 const CalendarIcon = () => (
@@ -67,21 +69,24 @@ const UsersIcon = () => (
         <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </svg>
 );
-const WalkIcon = () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="5" r="1" /><path d="M9 20l1.5-7.5L12 15l2.5-4L16 20" />
-        <path d="M6.5 12.5L9 20" /><path d="M17.5 12.5L15 20" />
-        <path d="M9 11l-2.5 1.5m7.5-1.5l2.5 1.5" />
-    </svg>
-);
 const LayoutIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="21" x2="9" y2="9" />
     </svg>
 );
-const BankCardIcon = () => (
+const CrownIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="1" y="5" width="22" height="14" rx="2" /><line x1="1" y1="10" x2="23" y2="10" />
+        <path d="M2 17l3-12 5 7 2-9 2 9 5-7 3 12z" /><path d="M2 17h20" />
+    </svg>
+);
+const AlertIcon = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+);
+const ChartIcon = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-4 4"/>
     </svg>
 );
 
@@ -93,10 +98,10 @@ export default function DashboardPage() {
     const [staff, setStaff] = useState<any[]>([]);
     const [invites, setInvites] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'staff' | 'bank'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'hours' | 'staff' | 'subscription' | 'analytics'>('overview');
     const [ratingBooking, setRatingBooking] = useState<any>(null);
 
-    const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 as number | string });
+    const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 as number | string, bufferTimeMins: 5 as number | string });
     const [hoursSaving, setHoursSaving] = useState(false);
     const [hoursMsg, setHoursMsg] = useState('');
     const [newService, setNewService] = useState({ name: '', durationMins: 30 as number | string, price: '' as number | string, category: 'MEN' });
@@ -105,13 +110,15 @@ export default function DashboardPage() {
     const [staffSaving, setStaffSaving] = useState(false);
     const [staffMsg, setStaffMsg] = useState('');
 
-    // Bank details state
-    const [bankDetails, setBankDetails] = useState<any>(null);
-    const [bankLoading, setBankLoading] = useState(false);
-    const [bankEditing, setBankEditing] = useState(false);
-    const [bankForm, setBankForm] = useState({ accountHolderName: '', accountNumber: '', ifscCode: '', bankName: '' });
-    const [bankSaving, setBankSaving] = useState(false);
-    const [bankMsg, setBankMsg] = useState('');
+    // Delay modal state
+    const [delayBooking, setDelayBooking] = useState<any>(null);
+    const [delayEndTime, setDelayEndTime] = useState('');
+    const [delayLoading, setDelayLoading] = useState(false);
+    const [delayMsg, setDelayMsg] = useState('');
+
+    // Subscription state
+    const [plans, setPlans] = useState<any[]>([]);
+    const [subLoading, setSubLoading] = useState(false);
 
     useEffect(() => {
         if (authLoading) return;
@@ -133,7 +140,12 @@ export default function DashboardPage() {
         try {
             const [dashData, svcData] = await Promise.all([api.getDashboard(), api.getStylistServices()]);
             setDashboard(dashData); setServices(svcData.services);
-            if (dashData.stylist) setHours({ workStartTime: dashData.stylist.workStartTime, workEndTime: dashData.stylist.workEndTime, slotDurationMins: dashData.stylist.slotDurationMins });
+            if (dashData.stylist) setHours({
+                workStartTime: dashData.stylist.workStartTime,
+                workEndTime: dashData.stylist.workEndTime,
+                slotDurationMins: dashData.stylist.slotDurationMins,
+                bufferTimeMins: dashData.stylist.bufferTimeMins || 5,
+            });
             try {
                 const token = localStorage.getItem('token');
                 if (token) {
@@ -141,85 +153,67 @@ export default function DashboardPage() {
                     if (res.ok) { const d = await res.json(); setStaff(d.staff); setInvites(d.invites || []); }
                 }
             } catch (e) { console.error('Failed to load staff', e); }
-            // Load bank details
-            try {
-                const bankData = await api.getBankDetails();
-                setBankDetails(bankData.bankDetails);
-            } catch (e) { console.error('Failed to load bank details', e); }
+            // Load plans
+            try { const planData = await api.getSubscriptionPlans(); setPlans(planData.plans); } catch (e) { console.error('Failed to load plans', e); }
         } catch (err) { console.error(err); }
         finally { setLoading(false); }
     };
 
-    const loadBankDetails = async () => {
-        setBankLoading(true);
-        try {
-            const data = await api.getBankDetails();
-            setBankDetails(data.bankDetails);
-        } catch (e) { console.error('Failed to load bank details', e); }
-        finally { setBankLoading(false); }
-    };
-
-    const saveBankDetails = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setBankSaving(true); setBankMsg('');
-        try {
-            const data = await api.updateBankDetails(bankForm);
-            setBankDetails(data.bankDetails);
-            setBankEditing(false);
-            setBankMsg('Bank details updated successfully!');
-        } catch (err: any) { setBankMsg(err.message || 'Failed to update bank details'); }
-        finally { setBankSaving(false); }
-    };
-
     const saveHours = async () => {
         const duration = Number(hours.slotDurationMins);
-        if (isNaN(duration) || duration < 10) {
-            setHoursMsg('Slot duration must be at least 10 minutes');
-            return;
-        }
+        const buffer = Number(hours.bufferTimeMins);
+        if (isNaN(duration) || duration < 10) { setHoursMsg('Slot duration must be at least 10 minutes'); return; }
+        if (isNaN(buffer) || buffer < 0) { setHoursMsg('Buffer time must be 0 or more'); return; }
         setHoursSaving(true); setHoursMsg('');
-        try { await api.updateHours({ ...hours, slotDurationMins: duration }); setHoursMsg('Hours updated successfully!'); }
+        try { await api.updateHours({ ...hours, slotDurationMins: duration, bufferTimeMins: buffer }); setHoursMsg('Hours updated successfully!'); }
         catch (err: any) { setHoursMsg(err.message || 'Failed to update'); }
         finally { setHoursSaving(false); }
     };
+
     const addService = async (e: React.FormEvent) => {
-        e.preventDefault(); 
+        e.preventDefault();
         const numericPrice = Number(newService.price);
         const numericDuration = Number(newService.durationMins);
-        if (isNaN(numericPrice) || numericPrice <= 0) {
-            alert('Price must be greater than 0');
-            return;
-        }
-        if (isNaN(numericDuration) || numericDuration <= 0) {
-            alert('Duration must be greater than 0');
-            return;
-        }
+        if (isNaN(numericPrice) || numericPrice <= 0) { alert('Price must be greater than 0'); return; }
+        if (isNaN(numericDuration) || numericDuration <= 0) { alert('Duration must be greater than 0'); return; }
         setServiceSaving(true);
-        try { const d = await api.addService({...newService, price: numericPrice, durationMins: numericDuration}); setServices(p => [...p, d.service]); setNewService({ name: '', durationMins: 30, price: '', category: 'MEN' }); }
+        try { const d = await api.addService({ ...newService, price: numericPrice, durationMins: numericDuration }); setServices(p => [...p, d.service]); setNewService({ name: '', durationMins: 30, price: '', category: 'MEN' }); }
         catch (err: any) { alert(err.message || 'Failed'); }
         finally { setServiceSaving(false); }
     };
+
     const handleRemoveService = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
         if (!confirm('Are you sure you want to remove this service?')) return;
-        try {
-            await api.removeService(id);
-            setServices(p => p.filter(s => s.id !== id));
-        } catch (err: any) { alert(err.message || 'Failed to remove service'); }
+        try { await api.removeService(id); setServices(p => p.filter(s => s.id !== id)); }
+        catch (err: any) { alert(err.message || 'Failed to remove service'); }
     };
+
     const cancelBooking = async (id: string) => {
         if (!confirm('Cancel this booking?')) return;
         try { await api.cancelStylistBooking(id); loadDashboard(); } catch (err: any) { alert(err.message || 'Failed'); }
     };
+
     const completeBooking = async (b: any) => {
-        try { 
-            await api.completeStylistBooking(b.id); 
-            if (b.status !== 'WALKIN' && b.customer?.id !== user?.id && b.status !== 'CANCELLED') {
-                setRatingBooking(b);
-            }
-            loadDashboard(); 
+        try {
+            await api.completeStylistBooking(b.id);
+            if (b.status !== 'WALKIN' && b.customer?.id !== user?.id && b.status !== 'CANCELLED') setRatingBooking(b);
+            loadDashboard();
         } catch (err: any) { alert(err.message || 'Failed'); }
     };
+
+    const reportDelay = async () => {
+        if (!delayBooking || !delayEndTime) return;
+        setDelayLoading(true); setDelayMsg('');
+        try {
+            const result = await api.reportDelay(delayBooking.id, delayEndTime);
+            setDelayMsg(`✓ ${result.message}`);
+            loadDashboard();
+            setTimeout(() => { setDelayBooking(null); setDelayMsg(''); }, 2000);
+        } catch (err: any) { setDelayMsg(err.message || 'Failed to report delay'); }
+        finally { setDelayLoading(false); }
+    };
+
     const addStaff = async (e: React.FormEvent) => {
         e.preventDefault(); setStaffSaving(true); setStaffMsg('');
         try {
@@ -228,27 +222,56 @@ export default function DashboardPage() {
         } catch (err: any) { setStaffMsg(err.message || 'Failed'); }
         finally { setStaffSaving(false); }
     };
+
     const removeStaff = async (id: string) => {
         if (!confirm('Remove this staff member?')) return;
-        try {
-            await apiFetch(`/stylist/staff/${id}`, { method: 'DELETE' });
-            loadDashboard();
-        } catch (err: any) { alert(err.message || 'Failed'); }
-    };
-    const removeInvite = async (id: string) => {
-        if (!confirm('Cancel this invite?')) return;
-        try {
-            await apiFetch(`/stylist/invites/${id}`, { method: 'DELETE' });
-            loadDashboard();
-        } catch (err: any) { alert(err.message || 'Failed'); }
+        try { await apiFetch(`/stylist/staff/${id}`, { method: 'DELETE' }); loadDashboard(); }
+        catch (err: any) { alert(err.message || 'Failed'); }
     };
 
-    const statusColor: Record<string, string> = { CONFIRMED: 'badge-success', CANCELLED: 'badge-danger', COMPLETED: 'badge-blue', WALKIN: 'badge-warning' };
+    const removeInvite = async (id: string) => {
+        if (!confirm('Cancel this invite?')) return;
+        try { await apiFetch(`/stylist/invites/${id}`, { method: 'DELETE' }); loadDashboard(); }
+        catch (err: any) { alert(err.message || 'Failed'); }
+    };
+
+    const handleUpgradePlan = async (plan: string) => {
+        if (!confirm(`Upgrade to ${plan} plan?`)) return;
+        setSubLoading(true);
+        try {
+            const orderData = await api.createSubscriptionOrder(plan);
+            const rzp = new (window as any).Razorpay({
+                key: orderData.keyId,
+                amount: orderData.amount,
+                currency: orderData.currency,
+                name: 'GlowBook',
+                description: `${plan} Plan Subscription`,
+                order_id: orderData.orderId,
+                prefill: { name: user?.name || '', email: user?.email || '' },
+                theme: { color: '#B5485B' },
+                handler: async (response: any) => {
+                    try {
+                        await api.verifySubscriptionPayment({ ...response, plan });
+                        alert(`${plan} plan activated!`);
+                        loadDashboard();
+                    } catch (err: any) { alert(err.message || 'Verification failed'); }
+                    finally { setSubLoading(false); }
+                },
+                modal: { ondismiss: () => setSubLoading(false) },
+            });
+            rzp.open();
+        } catch (err: any) { alert(err.message || 'Failed'); setSubLoading(false); }
+    };
+
+    const statusColor: Record<string, string> = {
+        CONFIRMED: 'badge-success', CANCELLED: 'badge-danger', COMPLETED: 'badge-blue',
+        WALKIN: 'badge-warning', DELAYED: 'badge-warning', RESCHEDULED: 'badge-purple',
+    };
 
     if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
     if (!dashboard) return <div className="container" style={{ paddingTop: 40 }}>Unable to load dashboard.</div>;
 
-    const { stats, todayBookings, upcomingBookings } = dashboard;
+    const { stats, todayBookings, upcomingBookings, subscription } = dashboard;
 
     const statCards = [
         { label: "Today's Bookings", value: stats.todayTotal, icon: <CalendarIcon />, iconBg: '#EFF6FF', iconColor: '#2563EB' },
@@ -264,43 +287,68 @@ export default function DashboardPage() {
         { id: 'services', label: 'Services', icon: <ScissorsIcon /> },
         { id: 'hours', label: 'Hours', icon: <ClockIcon /> },
         { id: 'staff', label: 'Staff', icon: <UsersIcon /> },
-        ...(user?.isSalonAdmin ? [{ id: 'bank' as const, label: 'Bank', icon: <BankCardIcon /> }] : []),
+        ...(user?.isSalonAdmin ? [{ id: 'subscription' as const, label: 'Plan', icon: <CrownIcon /> }] : []),
+        ...(user?.isSalonAdmin ? [{ id: 'analytics' as const, label: 'Analytics', icon: <ChartIcon /> }] : []),
     ] as const;
+
+    const daysLeft = subscription?.endDate ? Math.max(0, Math.ceil((new Date(subscription.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : null;
 
     return (
         <div className="container" style={{ paddingTop: 32, paddingBottom: 48 }}>
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+
             {ratingBooking && (
-                <RatingDialog
-                    bookingId={ratingBooking.id}
-                    toUserId={ratingBooking.customer?.id}
-                    toUserName={ratingBooking.customer?.name}
-                    isStylistRatingCustomer={true}
-                    onClose={() => setRatingBooking(null)}
-                    onSuccess={() => {
-                        loadDashboard();
-                        setRatingBooking(null);
-                    }}
-                />
+                <RatingDialog bookingId={ratingBooking.id} toUserId={ratingBooking.customer?.id} toUserName={ratingBooking.customer?.name} isStylistRatingCustomer={true}
+                    onClose={() => setRatingBooking(null)} onSuccess={() => { loadDashboard(); setRatingBooking(null); }} />
             )}
+
+            {/* Delay Modal */}
+            {delayBooking && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+                    <div className="glass-card" style={{ padding: 28, maxWidth: 420, width: '100%' }}>
+                        <h3 style={{ fontWeight: 700, marginBottom: 6, fontSize: '1.05rem' }}>Report Delay</h3>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 18 }}>
+                            Booking: {delayBooking.startTime} – {delayBooking.endTime} ({delayBooking.service?.name})
+                        </p>
+                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>New Expected End Time</label>
+                        <input type="time" className="input-field" value={delayEndTime} onChange={e => setDelayEndTime(e.target.value)} style={{ marginBottom: 16 }} />
+                        {delayMsg && <p style={{ color: delayMsg.startsWith('✓') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem', marginBottom: 12 }}>{delayMsg}</p>}
+                        <div style={{ display: 'flex', gap: 10 }}>
+                            <button className="btn-primary" onClick={reportDelay} disabled={delayLoading || !delayEndTime}>{delayLoading ? 'Processing...' : 'Report Delay'}</button>
+                            <button className="btn-secondary" onClick={() => { setDelayBooking(null); setDelayMsg(''); }}>Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Header */}
             <div className="fade-in" style={{ marginBottom: 28 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <h1 style={{ fontSize: 'clamp(1.4rem,3vw,1.9rem)', fontWeight: 800 }}>
                         {dashboard?.salon?.name ? `${dashboard.salon.name}` : `Stylist Dashboard`}
                     </h1>
                     {user?.isSalonAdmin && <span className="badge badge-purple" style={{ fontSize: '0.78rem' }}>Salon Admin</span>}
+                    {subscription && (
+                        <span className={`badge ${subscription.status === 'ACTIVE' ? 'badge-success' : subscription.status === 'TRIAL' ? 'badge-warning' : 'badge-danger'}`} style={{ fontSize: '0.75rem' }}>
+                            {subscription.plan} · {subscription.status}
+                        </span>
+                    )}
                 </div>
                 <p style={{ color: 'var(--text-secondary)', marginTop: 6, fontSize: '0.92rem' }}>
                     Welcome back, <strong style={{ color: 'var(--text-primary)' }}>{user?.name}</strong>. Manage your schedule and bookings below.
                 </p>
+                {subscription?.status === 'TRIAL' && daysLeft !== null && (
+                    <div style={{ marginTop: 10, background: '#FFFBEB', border: '1px solid #FCD34D', borderRadius: 8, padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: '#92400E' }}>
+                        <AlertIcon /> Trial expires in <strong>{daysLeft} day{daysLeft !== 1 ? 's' : ''}</strong>. Upgrade your plan to continue.
+                    </div>
+                )}
             </div>
 
             {/* Stat Cards */}
             <div className="fade-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 14, marginBottom: 28 }}>
                 {statCards.map((s, i) => (
                     <div key={i} className="stat-card">
-                        <div className="stat-icon" style={{ background: s.iconBg, color: s.iconColor }}>
-                            {s.icon}
-                        </div>
+                        <div className="stat-icon" style={{ background: s.iconBg, color: s.iconColor }}>{s.icon}</div>
                         <div className="stat-value">{s.value}</div>
                         <div className="stat-label">{s.label}</div>
                     </div>
@@ -311,36 +359,21 @@ export default function DashboardPage() {
             <div style={{ position: 'relative', marginBottom: 24 }}>
                 <div className="hide-scrollbar" style={{ display: 'flex', gap: 2, overflowX: 'auto', borderBottom: '2px solid var(--border-color)', paddingBottom: 0, paddingRight: 32 }}>
                     {tabs.map(tab => (
-                        <button
-                            key={tab.id}
-                            onClick={() => setActiveTab(tab.id)}
+                        <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                             style={{
-                                padding: '8px 12px',
-                                border: 'none',
-                                background: 'transparent',
+                                padding: '8px 12px', border: 'none', background: 'transparent',
                                 color: activeTab === tab.id ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                fontWeight: activeTab === tab.id ? 700 : 500,
-                                fontSize: '0.82rem',
-                                cursor: 'pointer',
-                                fontFamily: 'inherit',
-                                display: 'flex', alignItems: 'center', gap: 5,
+                                fontWeight: activeTab === tab.id ? 700 : 500, fontSize: '0.82rem',
+                                cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 5,
                                 borderBottom: activeTab === tab.id ? '2px solid var(--accent-primary)' : '2px solid transparent',
-                                marginBottom: '-2px',
-                                transition: 'all 0.2s',
-                                whiteSpace: 'nowrap',
-                                flexShrink: 0,
-                            }}
-                        >
-                            <span style={{ opacity: activeTab === tab.id ? 1 : 0.6 }}>{tab.icon}</span>
-                            {tab.label}
+                                marginBottom: '-2px', transition: 'all 0.2s', whiteSpace: 'nowrap', flexShrink: 0,
+                            }}>
+                            <span style={{ opacity: activeTab === tab.id ? 1 : 0.6 }}>{tab.icon}</span>{tab.label}
                         </button>
                     ))}
                 </div>
-                {/* Scroll hint gradient on the right */}
                 <div style={{ position: 'absolute', right: 0, top: 0, bottom: 2, width: 40, background: 'linear-gradient(to right, transparent, var(--bg-primary))', pointerEvents: 'none' }} />
             </div>
-
-
 
             {/* Overview Tab */}
             {activeTab === 'overview' && (
@@ -362,27 +395,21 @@ export default function DashboardPage() {
                                                 <UserIcon /> {b.customer?.name}
                                             </span>
                                         </div>
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                                             <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
                                             <span style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>₹{b.service?.price}</span>
-                                            {b.status === 'CONFIRMED' && (() => {
-                                                const slotEndTime = new Date(`${b.date}T${b.endTime}:00+05:30`);
-                                                const isPast = new Date() >= slotEndTime;
-                                                return (
-                                                    <>
-                                                        <button 
-                                                            className={isPast ? "btn-success" : "btn-secondary"} 
-                                                            onClick={() => isPast && completeBooking(b)} 
-                                                            disabled={!isPast}
-                                                            style={{ padding: '5px 12px', fontSize: '0.78rem', opacity: isPast ? 1 : 0.5, cursor: isPast ? 'pointer' : 'not-allowed' }}
-                                                            title={isPast ? "Mark Completed" : "Booking hasn't ended yet"}
-                                                        >
-                                                            Done
-                                                        </button>
-                                                        <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
-                                                    </>
-                                                );
-                                            })()}
+                                            {['CONFIRMED', 'DELAYED', 'RESCHEDULED'].includes(b.status) && (
+                                                <>
+                                                    <button className="btn-secondary" onClick={() => { setDelayBooking(b); setDelayEndTime(''); }}
+                                                        style={{ padding: '5px 10px', fontSize: '0.75rem' }} title="Report Delay">
+                                                        ⏱ Delay
+                                                    </button>
+                                                    <button className="btn-success" onClick={() => completeBooking(b)}
+                                                        style={{ padding: '5px 12px', fontSize: '0.78rem', cursor: 'pointer' }}
+                                                        title="Mark Completed">Done</button>
+                                                    <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
+                                                </>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -447,36 +474,22 @@ export default function DashboardPage() {
                         <h3 style={{ fontWeight: 700, marginBottom: 18, fontSize: '1rem' }}>Add New Service</h3>
                         <form onSubmit={addService}>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 12, marginBottom: 16 }}>
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Service Name</label>
-                                    <input className="input-field" value={newService.name} onChange={e => setNewService(s => ({ ...s, name: e.target.value }))} placeholder="e.g. Hair Spa" required />
-                                </div>
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Category</label>
+                                <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Service Name</label>
+                                    <input className="input-field" value={newService.name} onChange={e => setNewService(s => ({ ...s, name: e.target.value }))} placeholder="e.g. Hair Spa" required /></div>
+                                <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Category</label>
                                     <select className="select-field" value={newService.category} onChange={e => setNewService(s => ({ ...s, category: e.target.value }))}>
-                                        <option value="MEN">Men</option>
-                                        <option value="WOMEN">Women</option>
-                                        <option value="KIDS">Kids</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Duration (mins)</label>
+                                        <option value="MEN">Men</option><option value="WOMEN">Women</option><option value="KIDS">Kids</option>
+                                    </select></div>
+                                <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Duration (mins)</label>
                                     <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={newService.durationMins} onChange={e => {
-                                        const v = e.target.value;
-                                        if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, durationMins: v === '' ? '' : v }));
-                                    }} />
-                                </div>
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Price (₹)</label>
+                                        const v = e.target.value; if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, durationMins: v === '' ? '' : v }));
+                                    }} /></div>
+                                <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Price (₹)</label>
                                     <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={newService.price} onChange={e => {
-                                        const v = e.target.value;
-                                        if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, price: v === '' ? '' : v }));
-                                    }} />
-                                </div>
+                                        const v = e.target.value; if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, price: v === '' ? '' : v }));
+                                    }} /></div>
                             </div>
-                            <button type="submit" className="btn-primary" disabled={serviceSaving}>
-                                {serviceSaving ? 'Adding...' : '+ Add Service'}
-                            </button>
+                            <button type="submit" className="btn-primary" disabled={serviceSaving}>{serviceSaving ? 'Adding...' : '+ Add Service'}</button>
                         </form>
                     </div>
                 </div>
@@ -486,32 +499,29 @@ export default function DashboardPage() {
             {activeTab === 'hours' && (
                 <div className="fade-in">
                     <div className="glass-card" style={{ padding: 28, maxWidth: 480 }}>
-                        <div className="section-heading">Working Hours</div>
+                        <div className="section-heading">Working Hours & Buffer</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Start Time</label>
-                                <input type="time" className="input-field" value={hours.workStartTime} onChange={e => setHours(h => ({ ...h, workStartTime: e.target.value }))} />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>End Time</label>
-                                <input type="time" className="input-field" value={hours.workEndTime} onChange={e => setHours(h => ({ ...h, workEndTime: e.target.value }))} />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Slot Duration (mins)</label>
+                            <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Start Time</label>
+                                <input type="time" className="input-field" value={hours.workStartTime} onChange={e => setHours(h => ({ ...h, workStartTime: e.target.value }))} /></div>
+                            <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>End Time</label>
+                                <input type="time" className="input-field" value={hours.workEndTime} onChange={e => setHours(h => ({ ...h, workEndTime: e.target.value }))} /></div>
+                            <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Slot Duration (mins)</label>
                                 <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={hours.slotDurationMins} onChange={e => {
-                                    const v = e.target.value;
-                                    if (v === '' || /^\d+$/.test(v)) setHours(h => ({ ...h, slotDurationMins: v === '' ? '' : v }));
+                                    const v = e.target.value; if (v === '' || /^\d+$/.test(v)) setHours(h => ({ ...h, slotDurationMins: v === '' ? '' : v }));
+                                }} /></div>
+                            <div>
+                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Buffer Time Between Bookings (mins)</label>
+                                <input type="text" inputMode="numeric" pattern="[0-9]*" className="input-field" value={hours.bufferTimeMins} onChange={e => {
+                                    const v = e.target.value; if (v === '' || /^\d+$/.test(v)) setHours(h => ({ ...h, bufferTimeMins: v === '' ? '' : v }));
                                 }} />
+                                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 6 }}>Gap between consecutive appointments for preparation. Default: 5 mins.</p>
                             </div>
-                            <button className="btn-primary" onClick={saveHours} disabled={hoursSaving}>
-                                {hoursSaving ? 'Saving...' : 'Save Hours'}
-                            </button>
+                            <button className="btn-primary" onClick={saveHours} disabled={hoursSaving}>{hoursSaving ? 'Saving...' : 'Save Hours'}</button>
                             {hoursMsg && <p style={{ color: hoursMsg.includes('success') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem' }}>{hoursMsg}</p>}
                         </div>
                     </div>
                 </div>
             )}
-
 
             {/* Staff Tab */}
             {activeTab === 'staff' && (
@@ -521,60 +531,44 @@ export default function DashboardPage() {
                         {staff.map(member => (
                             <div key={member.id} className="glass-card" style={{ padding: 18 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                    <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', flexShrink: 0 }}>
-                                                <UserIcon />
-                                            </div>
-                                            <div>
-                                                <h3 style={{ fontWeight: 600, fontSize: '0.9rem' }}>{member.user.name}</h3>
-                                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{member.user.email}</span>
-                                            </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                        <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--bg-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', flexShrink: 0 }}><UserIcon /></div>
+                                        <div>
+                                            <h3 style={{ fontWeight: 600, fontSize: '0.9rem' }}>{member.user.name}</h3>
+                                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{member.user.email}</span>
                                         </div>
                                     </div>
-                                    {member.isSalonAdmin ? (
-                                        <span className="badge badge-purple">Admin</span>
-                                    ) : user?.isSalonAdmin ? (
+                                    {member.isSalonAdmin ? (<span className="badge badge-purple">Admin</span>) : user?.isSalonAdmin ? (
                                         <button className="btn-danger" onClick={() => removeStaff(member.id)} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>Remove</button>
                                     ) : null}
                                 </div>
                             </div>
                         ))}
-
                         {invites.map(invite => (
                             <div key={invite.id} className="glass-card" style={{ padding: 18, borderStyle: 'dashed', background: 'var(--bg-secondary)' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <div>
                                         <h3 style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: 4 }}>Pending Invite</h3>
-                                        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                                            <PhoneIcon /> {invite.phone}
-                                        </span>
+                                        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}><PhoneIcon /> {invite.phone}</span>
                                     </div>
                                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                                         <span className="badge badge-warning">Code: {invite.otp}</span>
-                                        {user?.isSalonAdmin && (
-                                            <button className="btn-danger" onClick={() => removeInvite(invite.id)} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>Cancel</button>
-                                        )}
+                                        {user?.isSalonAdmin && (<button className="btn-danger" onClick={() => removeInvite(invite.id)} style={{ padding: '4px 10px', fontSize: '0.75rem' }}>Cancel</button>)}
                                     </div>
                                 </div>
                             </div>
                         ))}
                     </div>
-
                     {user?.isSalonAdmin && (
                         <div className="glass-card" style={{ padding: 24, maxWidth: 480 }}>
                             <h3 style={{ fontWeight: 700, marginBottom: 8, fontSize: '1rem' }}>Invite New Staff</h3>
-                            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 18 }}>
-                                Send an SMS invite to a stylist. They can use the code to join {dashboard?.salon?.name || 'your salon'}.
-                            </p>
+                            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 18 }}>Send an SMS invite to a stylist.</p>
                             <form onSubmit={addStaff}>
                                 <div style={{ marginBottom: 16 }}>
                                     <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Stylist Phone Number</label>
                                     <input type="tel" className="input-field" value={newStaff.phone} onChange={e => setNewStaff(s => ({ ...s, phone: e.target.value }))} placeholder="+91..." required />
                                 </div>
-                                <button type="submit" className="btn-primary" disabled={staffSaving} style={{ width: '100%' }}>
-                                    {staffSaving ? 'Sending...' : 'Send SMS Invite'}
-                                </button>
+                                <button type="submit" className="btn-primary" disabled={staffSaving} style={{ width: '100%' }}>{staffSaving ? 'Sending...' : 'Send SMS Invite'}</button>
                                 {staffMsg && <p style={{ marginTop: 12, color: staffMsg.includes('success') || staffMsg.includes('sent') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem' }}>{staffMsg}</p>}
                             </form>
                         </div>
@@ -582,112 +576,87 @@ export default function DashboardPage() {
                 </div>
             )}
 
-            {/* Bank Details Tab */}
-            {activeTab === 'bank' && user?.isSalonAdmin && (
+            {/* Subscription Tab */}
+            {activeTab === 'subscription' && user?.isSalonAdmin && (
                 <div className="fade-in">
-                    <div className="section-heading">Bank Account Details</div>
-                    <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.5 }}>
-                        Payments from customers will be routed to this bank account after deducting a flat <strong style={{ color: 'var(--text-primary)' }}>₹10 platform fee</strong> per booking.
-                    </p>
+                    <div className="section-heading">Subscription Plan</div>
 
-                    {bankDetails && !bankEditing ? (
-                        <div className="glass-card" style={{ padding: 24, maxWidth: 520 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                    <div style={{
-                                        width: 40, height: 40, borderRadius: 10,
-                                        background: 'var(--success-light)', display: 'flex',
-                                        alignItems: 'center', justifyContent: 'center',
-                                        color: 'var(--success)',
-                                    }}>
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <h3 style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>Bank Account Linked</h3>
-                                        <p style={{ fontSize: '0.8rem', color: 'var(--success)' }}>Active</p>
-                                    </div>
+                    {/* Current plan */}
+                    {subscription && (
+                        <div className="glass-card" style={{ padding: 24, marginBottom: 24, borderLeft: `4px solid ${subscription.status === 'ACTIVE' ? '#16A34A' : subscription.status === 'TRIAL' ? '#D97706' : '#DC2626'}` }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                                <div>
+                                    <h3 style={{ fontWeight: 700, fontSize: '1.1rem' }}>{subscription.plan} Plan</h3>
+                                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 4 }}>
+                                        Status: <strong style={{ color: subscription.status === 'ACTIVE' ? '#16A34A' : subscription.status === 'TRIAL' ? '#D97706' : '#DC2626' }}>{subscription.status}</strong>
+                                        {daysLeft !== null && <> · {daysLeft} day{daysLeft !== 1 ? 's' : ''} remaining</>}
+                                    </p>
                                 </div>
-                                <button
-                                    className="btn-secondary"
-                                    onClick={() => {
-                                        setBankEditing(true);
-                                        setBankForm({
-                                            accountHolderName: bankDetails.accountHolderName || '',
-                                            accountNumber: '',
-                                            ifscCode: bankDetails.ifscCode || '',
-                                            bankName: bankDetails.bankName || '',
-                                        });
-                                        setBankMsg('');
-                                    }}
-                                    style={{ padding: '7px 16px', fontSize: '0.82rem' }}
-                                >
-                                    Edit
-                                </button>
+                                {subscription.isFeatured && <span style={{ background: 'linear-gradient(135deg, #F59E0B, #EF4444)', color: 'white', padding: '4px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700 }}>⭐ Featured</span>}
                             </div>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                                {[
-                                    { label: 'Account Holder', value: bankDetails.accountHolderName },
-                                    { label: 'Account Number', value: bankDetails.accountNumber },
-                                    { label: 'IFSC Code', value: bankDetails.ifscCode },
-                                    { label: 'Bank Name', value: bankDetails.bankName },
-                                ].map((item) => (
-                                    <div key={item.label}>
-                                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>{item.label}</div>
-                                        <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>{item.value || '—'}</div>
-                                    </div>
-                                ))}
-                            </div>
-
-                            {bankMsg && (
-                                <p style={{ marginTop: 16, fontSize: '0.85rem', color: bankMsg.includes('success') ? 'var(--success)' : 'var(--danger)' }}>{bankMsg}</p>
-                            )}
                         </div>
-                    ) : (
-                        <div className="glass-card" style={{ padding: 24, maxWidth: 520 }}>
-                            <h3 style={{ fontWeight: 700, marginBottom: 18, fontSize: '1rem' }}>
-                                {bankDetails ? 'Update Bank Details' : 'Add Bank Details'}
-                            </h3>
-                            <form onSubmit={saveBankDetails}>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 }}>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Account Holder Name</label>
-                                        <input className="input-field" value={bankForm.accountHolderName} onChange={e => setBankForm(f => ({ ...f, accountHolderName: e.target.value }))} placeholder="As per bank records" required />
+                    )}
+
+                    {/* Available plans */}
+                    <div className="section-heading" style={{ marginTop: 8 }}>Available Plans</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>
+                        {plans.map((plan: any) => {
+                            const isCurrent = subscription?.plan === plan.id;
+                            return (
+                                <div key={plan.id} className="glass-card" style={{
+                                    padding: 24, textAlign: 'center', position: 'relative', overflow: 'hidden',
+                                    border: isCurrent ? '2px solid var(--accent-primary)' : undefined,
+                                }}>
+                                    {plan.highlight && (
+                                        <div style={{
+                                            position: 'absolute', top: 12, right: -28, background: 'var(--accent-primary)',
+                                            color: 'white', padding: '4px 36px', fontSize: '0.65rem', fontWeight: 700,
+                                            transform: 'rotate(45deg)', letterSpacing: '0.5px',
+                                        }}>{plan.highlight}</div>
+                                    )}
+                                    <h3 style={{ fontWeight: 700, fontSize: '1.15rem', marginBottom: 6 }}>{plan.name}</h3>
+                                    <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--accent-primary)', marginBottom: 4 }}>₹{plan.price}<span style={{ fontSize: '0.85rem', fontWeight: 400, color: 'var(--text-muted)' }}>/mo</span></div>
+                                    <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 16, minHeight: 40 }}>{plan.description}</p>
+                                    <div style={{ textAlign: 'left', marginBottom: 18 }}>
+                                        {Object.entries(plan.features).map(([key, val]) => (
+                                            <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: val ? 'var(--text-secondary)' : 'var(--text-muted)', marginBottom: 6 }}>
+                                                <span style={{ color: val ? '#16A34A' : '#A8A29E' }}>{val ? '✓' : '✗'}</span>
+                                                {key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}
+                                            </div>
+                                        ))}
                                     </div>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Account Number</label>
-                                        <input className="input-field" value={bankForm.accountNumber} onChange={e => setBankForm(f => ({ ...f, accountNumber: e.target.value }))} placeholder="Enter full account number" required />
-                                    </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                                        <div>
-                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>IFSC Code</label>
-                                            <input className="input-field" value={bankForm.ifscCode} onChange={e => setBankForm(f => ({ ...f, ifscCode: e.target.value.toUpperCase() }))} placeholder="e.g. SBIN0001234" maxLength={11} required style={{ textTransform: 'uppercase' }} />
-                                            {bankForm.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bankForm.ifscCode.toUpperCase()) && bankForm.ifscCode.length >= 4 && (
-                                                <p style={{ marginTop: 4, fontSize: '0.76rem', color: 'var(--warning)' }}>Format: 4 letters + 0 + 6 chars</p>
-                                            )}
-                                        </div>
-                                        <div>
-                                            <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Bank Name</label>
-                                            <input className="input-field" value={bankForm.bankName} onChange={e => setBankForm(f => ({ ...f, bankName: e.target.value }))} placeholder="e.g. State Bank" required />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div style={{ display: 'flex', gap: 10 }}>
-                                    <button type="submit" className="btn-primary" disabled={bankSaving}>
-                                        {bankSaving ? 'Saving...' : 'Save Bank Details'}
-                                    </button>
-                                    {bankEditing && (
-                                        <button type="button" className="btn-secondary" onClick={() => { setBankEditing(false); setBankMsg(''); }}>
-                                            Cancel
+                                    {isCurrent ? (
+                                        <button className="btn-secondary" disabled style={{ width: '100%', cursor: 'default' }}>Current Plan</button>
+                                    ) : (
+                                        <button className="btn-primary" onClick={() => handleUpgradePlan(plan.id)} disabled={subLoading} style={{ width: '100%' }}>
+                                            {subLoading ? 'Processing...' : `Upgrade to ${plan.name}`}
                                         </button>
                                     )}
                                 </div>
-                                {bankMsg && (
-                                    <p style={{ marginTop: 12, fontSize: '0.85rem', color: bankMsg.includes('success') ? 'var(--success)' : 'var(--danger)' }}>{bankMsg}</p>
-                                )}
-                            </form>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* Analytics Tab */}
+            {activeTab === 'analytics' && user?.isSalonAdmin && (
+                <div className="fade-in">
+                    <div className="section-heading">Analytics & Reports</div>
+                    {subscription?.features?.customerAnalytics || ['PREMIUM', 'FEATURED'].includes(subscription?.plan) ? (
+                        <AnalyticsView />
+                    ) : (
+                        <div className="glass-card" style={{ padding: 32, textAlign: 'center', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                            <div style={{ background: 'var(--bg-primary)', display: 'inline-flex', padding: 16, borderRadius: '50%', marginBottom: 16, color: 'var(--text-muted)' }}>
+                                <ChartIcon />
+                            </div>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: 8 }}>Unlock Advanced Analytics</h2>
+                            <p style={{ color: 'var(--text-secondary)', marginBottom: 24, maxWidth: 400, margin: '0 auto 24px' }}>
+                                Upgrade to the Premium or Featured plan to view detailed revenue trends, repeat customer history, and peak business hours.
+                            </p>
+                            <button className="btn-primary" onClick={() => setActiveTab('subscription')}>
+                                View Upgrade Options
+                            </button>
                         </div>
                     )}
                 </div>

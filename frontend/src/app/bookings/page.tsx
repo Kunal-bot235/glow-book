@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
@@ -68,18 +67,30 @@ export default function BookingsPage() {
     };
 
     const statusColor: Record<string, string> = {
-        CONFIRMED: 'badge-success', CANCELLED: 'badge-danger', COMPLETED: 'badge-blue', WALKIN: 'badge-warning',
+        CONFIRMED: 'badge-success',
+        CANCELLED: 'badge-danger',
+        COMPLETED: 'badge-blue',
+        WALKIN: 'badge-warning',
+        DELAYED: 'badge-warning',
+        RESCHEDULED: 'badge-purple',
+    };
+
+    const statusLabel: Record<string, string> = {
+        CONFIRMED: 'Confirmed',
+        CANCELLED: 'Cancelled',
+        COMPLETED: 'Completed',
+        WALKIN: 'Walk-in',
+        DELAYED: 'Delayed',
+        RESCHEDULED: 'Rescheduled',
     };
 
     if (authLoading || loading || today === null) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
 
     const now = new Date();
-
-    // Parse slot datetime in IST so today's 9:30 AM booking at 8 PM correctly shows as past
     const getSlotDate = (b: any) => new Date(`${b.date}T${b.startTime}:00+05:30`);
 
-    const upcoming = bookings.filter(b => b.status === 'CONFIRMED' && getSlotDate(b) > now);
-    const past     = bookings.filter(b => b.status !== 'CONFIRMED' || getSlotDate(b) <= now);
+    const upcoming = bookings.filter(b => ['CONFIRMED', 'DELAYED', 'RESCHEDULED'].includes(b.status) && getSlotDate(b) > now);
+    const past = bookings.filter(b => !['CONFIRMED', 'DELAYED', 'RESCHEDULED'].includes(b.status) || getSlotDate(b) <= now);
 
     return (
         <div className="container" style={{ paddingTop: 36, paddingBottom: 48 }}>
@@ -90,13 +101,10 @@ export default function BookingsPage() {
                     toUserName={ratingBooking.stylist?.user?.name}
                     isStylistRatingCustomer={false}
                     onClose={() => setRatingBooking(null)}
-                    onSuccess={() => {
-                        loadBookings();
-                        setRatingBooking(null);
-                    }}
+                    onSuccess={() => { loadBookings(); setRatingBooking(null); }}
                 />
             )}
-            
+
             <div className="fade-in" style={{ marginBottom: 32 }}>
                 <h1 style={{ fontSize: 'clamp(1.5rem,3vw,2rem)', fontWeight: 800, color: 'var(--text-primary)' }}>
                     My Bookings
@@ -134,12 +142,15 @@ export default function BookingsPage() {
                                                 </p>
                                             </div>
                                             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                                                {b.paymentMethod && (
-                                                    <span className="badge badge-purple">
-                                                        {b.paymentMethod === 'CARD' ? 'Card' : b.paymentMethod === 'WALLET' ? 'Wallet' : 'UPI'}
-                                                    </span>
+                                                {b.feeWaivedDuringPromo && (
+                                                    <span className="badge badge-success" style={{ fontSize: '0.68rem' }}>🎉 Free</span>
                                                 )}
-                                                <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
+                                                {b.bookingFeePaid && b.bookingFeeAmount > 0 && (
+                                                    <span className="badge badge-blue" style={{ fontSize: '0.68rem' }}>Fee: ₹{b.bookingFeeAmount}</span>
+                                                )}
+                                                <span className={`badge ${statusColor[b.status] || 'badge-success'}`}>
+                                                    {statusLabel[b.status] || b.status}
+                                                </span>
                                             </div>
                                         </div>
 
@@ -151,7 +162,10 @@ export default function BookingsPage() {
                                             <div style={{ display: 'flex', gap: 18, fontSize: '0.85rem', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
                                                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><CalendarSmIcon /> {b.date}</span>
                                                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><ClockIcon /> {b.startTime} – {b.endTime}</span>
-                                                <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>₹{b.totalPrice}</span>
+                                                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                    <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>₹{b.totalPrice}</span>
+                                                    <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>(at salon)</span>
+                                                </span>
                                             </div>
                                             {b.status === 'CONFIRMED' && (() => {
                                                 const deadlinePassed = b.cancellationDeadline && new Date(b.cancellationDeadline) <= now;
@@ -168,7 +182,19 @@ export default function BookingsPage() {
                                             })()}
                                         </div>
 
-                                        {b.cancellationDeadline && (() => {
+                                        {/* Delay / Reschedule notification */}
+                                        {b.status === 'RESCHEDULED' && (
+                                            <p style={{ marginTop: 10, fontSize: '0.78rem', color: '#7C3AED', display: 'flex', alignItems: 'center', gap: 5, background: '#F5F3FF', padding: '8px 12px', borderRadius: 8 }}>
+                                                <AlertIcon /> This booking was rescheduled due to a delay in the previous appointment.
+                                            </p>
+                                        )}
+                                        {b.status === 'DELAYED' && (
+                                            <p style={{ marginTop: 10, fontSize: '0.78rem', color: '#D97706', display: 'flex', alignItems: 'center', gap: 5, background: '#FFFBEB', padding: '8px 12px', borderRadius: 8 }}>
+                                                <AlertIcon /> The current service is running late. Your slot may be adjusted.
+                                            </p>
+                                        )}
+
+                                        {b.cancellationDeadline && b.status === 'CONFIRMED' && (() => {
                                             const deadline = new Date(b.cancellationDeadline);
                                             const isDeadlineFuture = deadline > now;
                                             return isDeadlineFuture ? (
@@ -178,8 +204,7 @@ export default function BookingsPage() {
                                                 </p>
                                             ) : (
                                                 <p style={{ marginTop: 10, fontSize: '0.75rem', color: '#DC2626', display: 'flex', alignItems: 'center', gap: 5 }}>
-                                                    <AlertIcon />
-                                                    Cancellation window closed
+                                                    <AlertIcon /> Cancellation window closed
                                                 </p>
                                             );
                                         })()}
@@ -202,7 +227,10 @@ export default function BookingsPage() {
                                                 <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginLeft: 8 }}>at {b.salon?.name}</span>
                                             </div>
                                             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                                                <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
+                                                {b.feeWaivedDuringPromo && <span className="badge badge-success" style={{ fontSize: '0.65rem' }}>Free</span>}
+                                                <span className={`badge ${statusColor[b.status] || 'badge-success'}`}>
+                                                    {statusLabel[b.status] || b.status}
+                                                </span>
                                                 <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{b.date} · {b.startTime}</span>
                                                 <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>₹{b.totalPrice}</span>
                                             </div>
@@ -213,13 +241,13 @@ export default function BookingsPage() {
                                                 {b.ratings?.some((r: any) => r.fromUserId === user?.id) ? (
                                                     <div className="text-right">
                                                         <span className="text-xs text-gray-500 block mb-1">Your Rating for {b.stylist?.user?.name}</span>
-                                                        <RatingDisplay 
-                                                            rating={b.ratings.find((r: any) => r.fromUserId === user?.id)?.rating} 
+                                                        <RatingDisplay
+                                                            rating={b.ratings.find((r: any) => r.fromUserId === user?.id)?.rating}
                                                             size="sm"
                                                         />
                                                     </div>
                                                 ) : (
-                                                    <button 
+                                                    <button
                                                         onClick={() => setRatingBooking(b)}
                                                         className="px-4 py-1.5 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
                                                     >

@@ -7,14 +7,44 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─── Platform-wide configuration (singleton row) ───
+model PlatformSettings {
+  id                        String   @id @default("singleton")
+  userBookingFeeEnabled     Boolean  @default(false)    // Master toggle for convenience fee
+  convenienceFeeAmount      Float    @default(5.0)      // ₹5–₹10 configurable
+  promotionalFreePeriodDays Int      @default(30)       // Free booking window after launch
+  platformLaunchDate        DateTime @default(now())    // When the platform went live
+  starterPlanPrice          Float    @default(99)       // ₹99/month (first 3 months)
+  basicPlanPrice            Float    @default(299)      // ₹299/month
+  premiumPlanPrice          Float    @default(699)      // ₹699/month
+  featuredPlanPrice         Float    @default(1499)     // ₹1499/month
+  defaultBufferTimeMins     Int      @default(5)        // Default gap between bookings
+  updatedAt                 DateTime @updatedAt
+}
+
+// ─── Salon subscription history ───
+model SalonSubscription {
+  id            String   @id @default(uuid())
+  salonId       String
+  salon         Salon    @relation(fields: [salonId], references: [id])
+  plan          String   @default("STARTER") // STARTER | BASIC | PREMIUM | FEATURED
+  status        String   @default("TRIAL")   // TRIAL | ACTIVE | EXPIRED | CANCELLED
+  startDate     DateTime @default(now())
+  endDate       DateTime
+  razorpaySubId String?                      // Razorpay payment ID for this period
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─── Users ───
 model User {
-  id             String         @id @default(uuid())
-  email          String         @unique
-  password       String
-  name           String
-  role           String         @default("CUSTOMER")
-  phone          String?
-  city           String         @default("Mumbai")
+  id              String         @id @default(uuid())
+  email           String         @unique
+  password        String
+  name            String
+  role            String         @default("CUSTOMER") // CUSTOMER | STYLIST | ADMIN
+  phone           String?
+  city            String         @default("Mumbai")
   createdAt       DateTime       @default(now())
   bookings        Booking[]      @relation("CustomerBookings")
   stylistProfile  Stylist?
@@ -26,46 +56,58 @@ model User {
   receivedRatings Rating[]       @relation("ReceivedRatings")
 }
 
+// ─── Salons ───
 model Salon {
-  id        String    @id @default(uuid())
-  name      String
-  address   String
-  city      String
-  lat       Float     @default(19.076)
-  lng       Float     @default(72.8777)
-  rating    Float     @default(4.0)
-  phone     String?
-  imageUrl  String?
-  forMen    Boolean   @default(true)
-  forWomen  Boolean   @default(true)
-  forKids   Boolean   @default(false)
-  salonCode String?   @unique
-  createdAt DateTime  @default(now())
-  stylists  Stylist[]
-  services  Service[]
-  bookings  Booking[]
+  id                    String              @id @default(uuid())
+  name                  String
+  address               String
+  city                  String
+  lat                   Float               @default(19.076)
+  lng                   Float               @default(72.8777)
+  rating                Float               @default(4.0)
+  phone                 String?
+  imageUrl              String?
+  forMen                Boolean             @default(true)
+  forWomen              Boolean             @default(true)
+  forKids               Boolean             @default(false)
+  salonCode             String?             @unique
+  // ─── Subscription fields ───
+  subscriptionPlan      String              @default("STARTER")  // STARTER | BASIC | PREMIUM | FEATURED
+  subscriptionStatus    String              @default("TRIAL")    // TRIAL | ACTIVE | EXPIRED
+  subscriptionStartDate DateTime?
+  subscriptionEndDate   DateTime?
+  featuresEnabled       Json                @default("{}")       // Plan-gated feature flags
+  isFeatured            Boolean             @default(false)      // Appears above others in search
+  listingPriority       Int                 @default(1)          // 1=STARTER, 2=BASIC, 3=PREMIUM, 4=FEATURED
+  createdAt             DateTime            @default(now())
+  stylists              Stylist[]
+  services              Service[]
+  bookings              Booking[]
+  subscriptions         SalonSubscription[]
 
   @@unique([name, address])
 }
 
+// ─── Stylists ───
 model Stylist {
-  id                  String       @id @default(uuid())
-  userId              String       @unique
-  user                User         @relation(fields: [userId], references: [id])
+  id                  String    @id @default(uuid())
+  userId              String    @unique
+  user                User      @relation(fields: [userId], references: [id])
   salonId             String?
-  salon               Salon?       @relation(fields: [salonId], references: [id])
+  salon               Salon?    @relation(fields: [salonId], references: [id])
   specialization      String?
-  workStartTime       String       @default("09:00")
-  workEndTime         String       @default("18:00")
-  slotDurationMins    Int          @default(30)
-  createdAt           DateTime     @default(now())
+  workStartTime       String    @default("09:00")
+  workEndTime         String    @default("18:00")
+  slotDurationMins    Int       @default(30)
+  bufferTimeMins      Int       @default(5)          // Configurable gap between bookings
+  createdAt           DateTime  @default(now())
   services            Service[]
   bookings            Booking[]
   onboardingCompleted Boolean?
-  isSalonAdmin        Boolean      @default(false)
-  bankDetails         BankDetails?
+  isSalonAdmin        Boolean   @default(false)
 }
 
+// ─── Services ───
 model Service {
   id           String    @id @default(uuid())
   salonId      String
@@ -80,6 +122,7 @@ model Service {
   bookings     Booking[]
 }
 
+// ─── Bookings ───
 model Booking {
   id                   String    @id @default(uuid())
   customerId           String
@@ -93,16 +136,25 @@ model Booking {
   date                 String
   startTime            String
   endTime              String
-  paymentMethod        String    @default("CASH")
-  status               String    @default("CONFIRMED")
-  totalPrice           Float
-  cancellationDeadline DateTime?
+  // ─── Payment / fee fields ───
+  paymentMethod        String    @default("DIRECT")   // DIRECT (pay at salon) | ONLINE (fee via Razorpay)
+  paymentMode          String    @default("DIRECT")   // How the salon service is paid
+  totalPrice           Float                           // Service price (paid at salon)
+  bookingFeePaid       Boolean   @default(false)       // Whether convenience fee was collected
+  bookingFeeAmount     Float     @default(0)           // Convenience fee amount (₹5–₹10)
+  feeWaivedDuringPromo Boolean   @default(false)       // True if booked during promo period
   razorpayPaymentId    String?
+  // ─── Scheduling fields ───
+  serviceDuration      Int?                            // Snapshot of service duration at booking time
+  bufferTime           Int?                            // Snapshot of buffer time at booking time
+  // ─── Status & cancellation ───
+  status               String    @default("CONFIRMED") // CONFIRMED | COMPLETED | CANCELLED | DELAYED | RESCHEDULED | PENDING_SALON_PAYMENT
+  cancellationDeadline DateTime?
   createdAt            DateTime  @default(now())
   ratings              Rating[]
-
 }
 
+// ─── Notifications ───
 model Notification {
   id        String   @id @default(uuid())
   userId    String
@@ -112,6 +164,7 @@ model Notification {
   createdAt DateTime @default(now())
 }
 
+// ─── Invites (staff onboarding) ───
 model Invite {
   id        String   @id @default(uuid())
   phone     String   @unique
@@ -122,6 +175,7 @@ model Invite {
   createdAt DateTime @default(now())
 }
 
+// ─── Ratings ───
 model Rating {
   id         String   @id @default(uuid())
   fromUserId String
@@ -138,6 +192,7 @@ model Rating {
   @@unique([fromUserId, bookingId])
 }
 
+// ─── Password Reset Tokens ───
 model PasswordReset {
   id        String   @id @default(uuid())
   email     String
@@ -145,16 +200,4 @@ model PasswordReset {
   expiresAt DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
-}
-
-model BankDetails {
-  id                String   @id @default(uuid())
-  stylistId         String   @unique
-  stylist           Stylist  @relation(fields: [stylistId], references: [id])
-  accountHolderName String
-  accountNumber     String
-  ifscCode          String
-  bankName          String
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
 }

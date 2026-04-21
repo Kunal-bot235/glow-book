@@ -45,28 +45,20 @@ const CheckCircleIcon = () => (
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
     </svg>
 );
-const SmartphoneIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="5" y="2" width="14" height="20" rx="2" ry="2" /><line x1="12" y1="18" x2="12.01" y2="18" />
-    </svg>
-);
-const CreditCardIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="1" y="4" width="22" height="16" rx="2" ry="2" /><line x1="1" y1="10" x2="23" y2="10" />
-    </svg>
-);
-const WalletIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" /><path d="M3 5v14a2 2 0 0 0 2 2h16v-5" /><path d="M18 12a2 2 0 0 0 0 4h4v-4z" />
+const StarIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
 );
 
 interface Salon {
     id: string; name: string; address: string; city: string; rating: number; phone: string;
     forMen: boolean; forWomen: boolean; forKids: boolean; totalReviews?: number;
+    isFeatured?: boolean; subscriptionPlan?: string;
     stylists: any[]; services: any[];
 }
 interface Slot { startTime: string; endTime: string; status: 'available' | 'booked' | 'past'; }
+interface FeeResult { feeRequired: boolean; feeAmount: number; isPromoActive: boolean; isUserInPromoWindow: boolean; }
 
 const SALON_IMAGES = [
     'https://images.unsplash.com/photo-1560066984-138daaa7d936?w=1200&auto=format&fit=crop',
@@ -91,28 +83,35 @@ export default function SalonDetailPage() {
     const [slots, setSlots] = useState<Slot[]>([]);
     const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
     const [slotsLoading, setSlotsLoading] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'CARD' | 'WALLET'>('UPI');
     const [bookingLoading, setBookingLoading] = useState(false);
     const [bookingSuccess, setBookingSuccess] = useState(false);
     const [bookingError, setBookingError] = useState('');
+    // Fee state
+    const [feeInfo, setFeeInfo] = useState<FeeResult | null>(null);
+    const [feeLoading, setFeeLoading] = useState(false);
     const imgIdx = parseInt(salonId?.slice(-1) || '0', 16) % SALON_IMAGES.length;
 
-    const basePrice = selectedService?.price || 0;
-    const platformFee = 10;
-    const pgFee = (basePrice + platformFee) * 0.02;
-    const gstAmount = (platformFee + pgFee) * 0.18;
-    const totalPrice = Math.round(basePrice + platformFee + pgFee + gstAmount);
+    const servicePrice = selectedService?.price || 0;
+    const convenienceFee = feeInfo?.feeRequired ? feeInfo.feeAmount : 0;
 
     useEffect(() => {
         if (authLoading) return;
         if (!user) { router.push('/login'); return; }
         loadSalon();
+        loadFeeInfo();
     }, [user, authLoading, salonId]);
 
     const loadSalon = async () => {
         try { const data = await api.getSalon(salonId); setSalon(data.salon); }
         catch (err) { console.error(err); }
         finally { setLoading(false); }
+    };
+
+    const loadFeeInfo = async () => {
+        setFeeLoading(true);
+        try { const data = await api.checkBookingFee(); setFeeInfo(data); }
+        catch (err) { console.error(err); }
+        finally { setFeeLoading(false); }
     };
 
     const loadSlots = async (stylist: any, date: string) => {
@@ -141,37 +140,38 @@ export default function SalonDetailPage() {
         setBookingLoading(true); setBookingError('');
 
         try {
-            // For Salon Wallet, skip Razorpay and book directly
-            if (paymentMethod === 'WALLET') {
-                await api.createBooking({ stylistId: selectedStylist.id, serviceId: selectedService.id, salonId, date: selectedDate, startTime: selectedSlot.startTime, endTime: selectedSlot.endTime, paymentMethod });
+            // ─── Case 1: Free booking (promo period) ───
+            if (!feeInfo?.feeRequired) {
+                await api.createBooking({
+                    stylistId: selectedStylist.id,
+                    serviceId: selectedService.id,
+                    salonId,
+                    date: selectedDate,
+                    startTime: selectedSlot.startTime,
+                    endTime: selectedSlot.endTime,
+                });
                 setBookingSuccess(true);
+                setBookingLoading(false);
                 return;
             }
 
-            // Step 1: Create Razorpay order via backend
+            // ─── Case 2: Convenience fee required → Razorpay ───
             const orderData = await apiFetch<{ orderId: string; amount: number; currency: string; keyId: string }>('/payments/create-order', {
                 method: 'POST',
-                body: JSON.stringify({ amount: totalPrice }),
+                body: JSON.stringify({}),
             });
 
-            // Step 2: Open Razorpay checkout popup
             const options = {
                 key: orderData.keyId,
                 amount: orderData.amount,
                 currency: orderData.currency,
                 name: 'GlowBook',
-                description: `${selectedService.name} at ${salon?.name}`,
+                description: `Convenience fee for ${selectedService.name}`,
                 order_id: orderData.orderId,
-                prefill: {
-                    name: user?.name || '',
-                    email: user?.email || '',
-                },
-                theme: {
-                    color: '#B5485B',
-                },
+                prefill: { name: user?.name || '', email: user?.email || '' },
+                theme: { color: '#B5485B' },
                 handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
                     try {
-                        // Step 3: Verify payment signature
                         const verifyData = await apiFetch<{ verified: boolean }>('/payments/verify', {
                             method: 'POST',
                             body: JSON.stringify(response),
@@ -183,7 +183,6 @@ export default function SalonDetailPage() {
                             return;
                         }
 
-                        // Step 4: Create booking with Razorpay payment ID
                         await api.createBooking({
                             stylistId: selectedStylist.id,
                             serviceId: selectedService.id,
@@ -191,7 +190,6 @@ export default function SalonDetailPage() {
                             date: selectedDate,
                             startTime: selectedSlot.startTime,
                             endTime: selectedSlot.endTime,
-                            paymentMethod,
                             razorpayPaymentId: response.razorpay_payment_id,
                         });
                         setBookingSuccess(true);
@@ -201,11 +199,7 @@ export default function SalonDetailPage() {
                         setBookingLoading(false);
                     }
                 },
-                modal: {
-                    ondismiss: () => {
-                        setBookingLoading(false);
-                    },
-                },
+                modal: { ondismiss: () => { setBookingLoading(false); } },
             };
 
             const rzp = new (window as any).Razorpay(options);
@@ -215,7 +209,7 @@ export default function SalonDetailPage() {
             });
             rzp.open();
         } catch (err: any) {
-            setBookingError(err.message || 'Failed to initiate payment');
+            setBookingError(err.message || 'Failed to initiate booking');
             setBookingLoading(false);
         }
     };
@@ -249,9 +243,13 @@ export default function SalonDetailPage() {
                                 <ClockIcon size={16} /> {selectedSlot?.startTime} – {selectedSlot?.endTime}
                             </span>
                         </div>
-                        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 10 }}>
-                            <span className="badge badge-purple">{paymentMethod === 'CARD' ? 'Credit Card' : paymentMethod === 'WALLET' ? 'Salon Wallet' : 'UPI'}</span>
-                            <span style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1rem' }}>₹{totalPrice}</span>
+                        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            {feeInfo?.feeRequired ? (
+                                <span className="badge badge-blue">Fee Paid: ₹{convenienceFee}</span>
+                            ) : (
+                                <span className="badge badge-success">🎉 Free Booking (Promo)</span>
+                            )}
+                            <span style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1rem' }}>Pay ₹{servicePrice} at Salon</span>
                         </div>
                     </div>
                     <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
@@ -275,7 +273,19 @@ export default function SalonDetailPage() {
                 color: 'white',
             }}>
                 <div className="container">
-                    <h1 style={{ fontSize: 'clamp(1.6rem,4vw,2.2rem)', fontWeight: 800, marginBottom: 8 }}>{salon.name}</h1>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                        <h1 style={{ fontSize: 'clamp(1.6rem,4vw,2.2rem)', fontWeight: 800 }}>{salon.name}</h1>
+                        {salon.isFeatured && (
+                            <span style={{
+                                background: 'linear-gradient(135deg, #F59E0B, #EF4444)',
+                                color: 'white', padding: '4px 12px', borderRadius: 20,
+                                fontSize: '0.75rem', fontWeight: 700, display: 'inline-flex',
+                                alignItems: 'center', gap: 4,
+                            }}>
+                                <StarIcon /> Featured
+                            </span>
+                        )}
+                    </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', fontSize: '0.9rem', opacity: 0.9 }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><MapPinIcon /> {salon.address}, {salon.city}</span>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><UserIcon /> {salon.stylists.length} Stylists</span>
@@ -292,6 +302,21 @@ export default function SalonDetailPage() {
             </div>
 
             <div className="container" style={{ paddingTop: 28, paddingBottom: 48 }}>
+                {/* Promo banner */}
+                {feeInfo && !feeInfo.feeRequired && (
+                    <div style={{
+                        background: 'linear-gradient(135deg, #F0FDF4, #DCFCE7)',
+                        border: '1px solid #86EFAC', borderRadius: 12, padding: '14px 20px',
+                        marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10,
+                        fontSize: '0.9rem', color: '#166534',
+                    }}>
+                        <span style={{ fontSize: '1.3rem' }}>🎉</span>
+                        <div>
+                            <strong>Free Booking Period!</strong> No convenience fee — book for free and pay only at the salon.
+                        </div>
+                    </div>
+                )}
+
                 {/* Step indicator */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 28 }}>
                     {[1, 2, 3].map(s => (
@@ -495,13 +520,22 @@ export default function SalonDetailPage() {
                                     <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: '#A8A29E', display: 'inline-block' }} /> Past</span>
                                 </div>
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px,1fr))', gap: 8 }}>
-                                    {slots.map((slot, i) => (
-                                        <button key={i} disabled={slot.status === 'booked' || slot.status === 'past'}
-                                            className={slot.status === 'booked' ? 'slot-booked' : slot.status === 'past' ? 'slot-past' : `slot-available ${selectedSlot?.startTime === slot.startTime ? 'selected' : ''}`}
-                                            onClick={() => slot.status === 'available' && setSelectedSlot(slot)}>
-                                            {slot.startTime}
-                                        </button>
-                                    ))}
+                                    {slots.map((slot, i) => {
+                                        const formatTime12h = (time24: string) => {
+                                            const [h, m] = time24.split(':').map(Number);
+                                            const period = h >= 12 ? 'PM' : 'AM';
+                                            const h12 = h % 12 || 12;
+                                            return `${h12}:${m.toString().padStart(2, '0')} ${period}`;
+                                        };
+                                        const timeStr = formatTime12h(slot.startTime);
+                                        return (
+                                            <button key={i} disabled={slot.status === 'booked' || slot.status === 'past'}
+                                                className={slot.status === 'booked' ? 'slot-booked' : slot.status === 'past' ? 'slot-past' : `slot-available ${selectedSlot?.startTime === slot.startTime ? 'selected' : ''}`}
+                                                onClick={() => slot.status === 'available' && setSelectedSlot(slot)}>
+                                                {timeStr}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </>
                         )}
@@ -536,30 +570,44 @@ export default function SalonDetailPage() {
                             </div>
                         </div>
 
-                        {/* Bill Details */}
+                        {/* Bill Details — SaaS model */}
                         <div className="glass-card" style={{ padding: 22, marginBottom: 22 }}>
-                            <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 600, marginBottom: 14 }}>Bill Details</p>
+                            <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 600, marginBottom: 14 }}>Payment Breakdown</p>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.9rem' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Item Total</span>
-                                    <span style={{ fontWeight: 600 }}>₹{basePrice.toFixed(2)}</span>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Service Price</span>
+                                    <span style={{ fontWeight: 600 }}>₹{servicePrice}</span>
                                 </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem', fontStyle: 'italic' }}>↑ Pay directly at salon</span>
+                                    <span className="badge badge-warning" style={{ fontSize: '0.7rem' }}>Pay at Salon</span>
+                                </div>
+
+                                <div style={{ borderTop: '1px dashed var(--border-color)', margin: '4px 0' }} />
+
                                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Platform Fee</span>
-                                    <span style={{ fontWeight: 600 }}>₹{platformFee.toFixed(2)}</span>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Convenience Fee</span>
+                                    {feeInfo?.feeRequired ? (
+                                        <span style={{ fontWeight: 600 }}>₹{convenienceFee}</span>
+                                    ) : (
+                                        <span style={{ fontWeight: 600, color: 'var(--success)' }}>₹0 (Free!)</span>
+                                    )}
                                 </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Payment Gateway Fee (2%)</span>
-                                    <span style={{ fontWeight: 600 }}>₹{pgFee.toFixed(2)}</span>
-                                </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>GST (18% on fees)</span>
-                                    <span style={{ fontWeight: 600 }}>₹{gstAmount.toFixed(2)}</span>
-                                </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, paddingTop: 10, borderTop: '1px dashed var(--border-color)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-                                    <span>To Pay</span>
-                                    <span>₹{totalPrice}</span>
-                                </div>
+                                {!feeInfo?.feeRequired && (
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ color: 'var(--success)', fontSize: '0.82rem' }}>🎉 Promotional free period active</span>
+                                    </div>
+                                )}
+
+                                {feeInfo?.feeRequired && (
+                                    <>
+                                        <div style={{ borderTop: '1px dashed var(--border-color)', margin: '4px 0' }} />
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                                            <span>Pay Now (Online)</span>
+                                            <span>₹{convenienceFee}</span>
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         </div>
 
@@ -572,13 +620,25 @@ export default function SalonDetailPage() {
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingTop: 20, borderTop: '1px solid var(--border-color)' }}>
                             <div>
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Total: </span>
-                                <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                                    ₹{totalPrice}
-                                </span>
+                                {feeInfo?.feeRequired ? (
+                                    <>
+                                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Online: </span>
+                                        <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)' }}>₹{convenienceFee}</span>
+                                        <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: 8 }}>+ ₹{servicePrice} at salon</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span style={{ color: 'var(--success)', fontSize: '0.85rem', fontWeight: 600 }}>Free booking! </span>
+                                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Pay ₹{servicePrice} at salon</span>
+                                    </>
+                                )}
                             </div>
                             <button className="btn-primary" onClick={confirmBooking} disabled={bookingLoading} style={{ padding: '14px 36px', fontSize: '1rem' }}>
-                                {bookingLoading ? 'Processing Payment...' : `Pay ₹${totalPrice} & Book`}
+                                {bookingLoading
+                                    ? 'Processing...'
+                                    : feeInfo?.feeRequired
+                                        ? `Pay ₹${convenienceFee} & Book`
+                                        : '✓ Book Free'}
                             </button>
                         </div>
                     </div>

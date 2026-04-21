@@ -1,19 +1,25 @@
+/**
+ * Payment Routes — simplified for SaaS model.
+ *
+ * In the new model, Razorpay is ONLY used for:
+ *   1. User convenience fee (₹5–₹10 after promo period)
+ *   2. Salon subscription payments (handled in subscription.routes.ts)
+ *
+ * NO more payment splitting, linked accounts, or platform fee on service price.
+ */
 import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest, authenticateToken, requireRole } from '../middleware/auth';
+import { calculateBookingFee } from '../lib/feeCalculator';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 
 const prisma = new PrismaClient();
 const router = Router();
 
-// Platform fee: flat ₹10 per transaction
-const PLATFORM_FEE = 10;
-
-// Lazy initialization so the server doesn't crash on boot if env vars are missing
-const getRazorpay = () => {
+const getRazorpay = (): Razorpay | null => {
     if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-        throw new Error('Razorpay keys are not configured in environment variables');
+        return null;
     }
     return new Razorpay({
         key_id: process.env.RAZORPAY_KEY_ID,
@@ -21,45 +27,37 @@ const getRazorpay = () => {
     });
 };
 
-// POST /api/payments/create-order — create a Razorpay order
+// POST /api/payments/create-order — create Razorpay order for convenience fee
 router.post('/create-order', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { amount, stylistId } = req.body;
+        // Calculate the convenience fee for this user
+        const feeResult = await calculateBookingFee(req.user!.id);
 
-        if (!amount || amount <= 0) {
-            res.status(400).json({ error: 'Valid amount is required' });
+        if (!feeResult.feeRequired || feeResult.feeAmount <= 0) {
+            res.status(400).json({
+                error: 'No convenience fee required — booking is free during promotional period',
+                feeRequired: false,
+            });
             return;
         }
 
-        // Calculate fee breakdown
-        const totalAmount = Number(amount);
-        const platformFee = PLATFORM_FEE;
-        const stylistPayout = totalAmount - platformFee;
-
-        // Fetch stylist bank details if stylistId provided
-        let hasBankDetails = false;
-        if (stylistId) {
-            const stylist = await prisma.stylist.findUnique({
-                where: { id: stylistId },
-                include: { bankDetails: true },
-            });
-            hasBankDetails = !!stylist?.bankDetails;
-        }
-
-        const options = {
-            amount: Math.round(totalAmount * 100), // Razorpay expects paise (1 INR = 100 paise)
-            currency: 'INR',
-            receipt: `receipt_${Date.now()}`,
-            notes: {
-                userId: req.user!.id,
-                stylistId: stylistId || '',
-                platformFee: platformFee.toString(),
-                stylistPayout: stylistPayout.toString(),
-            },
-        };
+        const amount = feeResult.feeAmount;
 
         const razorpay = getRazorpay();
-        const order = await razorpay.orders.create(options);
+        if (!razorpay) {
+            res.status(503).json({ error: 'Payment gateway is not configured. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your .env file.' });
+            return;
+        }
+        const order = await razorpay.orders.create({
+            amount: Math.round(amount * 100), // Razorpay expects paise
+            currency: 'INR',
+            receipt: `fee_${req.user!.id.slice(0, 8)}_${Date.now()}`,
+            notes: {
+                userId: req.user!.id,
+                type: 'convenience_fee',
+                feeAmount: amount.toString(),
+            },
+        });
 
         res.json({
             orderId: order.id,
@@ -67,10 +65,8 @@ router.post('/create-order', authenticateToken, requireRole('CUSTOMER'), async (
             currency: order.currency,
             keyId: process.env.RAZORPAY_KEY_ID,
             feeBreakdown: {
-                totalAmount,
-                platformFee,
-                stylistPayout,
-                hasBankDetails,
+                convenienceFee: amount,
+                isPromoActive: feeResult.isPromoActive,
             },
         });
     } catch (error) {
@@ -112,22 +108,13 @@ router.post('/verify', authenticateToken, async (req: AuthRequest, res: Response
     }
 });
 
-// GET /api/payments/fee-breakdown — get platform fee for a given amount
-router.get('/fee-breakdown', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+// GET /api/payments/fee-info — get current convenience fee info (public)
+router.get('/fee-info', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const amount = Number(req.query.amount);
-        if (!amount || amount <= 0) {
-            res.status(400).json({ error: 'Valid amount is required' });
-            return;
-        }
-
-        res.json({
-            totalAmount: amount,
-            platformFee: PLATFORM_FEE,
-            stylistPayout: amount - PLATFORM_FEE,
-        });
+        const feeResult = await calculateBookingFee(req.user!.id);
+        res.json(feeResult);
     } catch (error) {
-        console.error('Fee breakdown error:', error);
+        console.error('Fee info error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

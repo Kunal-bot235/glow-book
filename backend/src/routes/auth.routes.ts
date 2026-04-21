@@ -17,19 +17,12 @@ const isValidEmail = (email: string): boolean => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 };
 
-// IFSC code validation (4 letters + 0 + 6 alphanumeric characters)
-const isValidIFSC = (ifsc: string): boolean => {
-    return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc.toUpperCase());
-};
-
 // POST /api/auth/register
 router.post('/register', async (req: AuthRequest, res: Response): Promise<void> => {
     try {
         const {
             email, password, name, role, phone, city,
             salonName, salonAddress, otp, forMen, forWomen, forKids,
-            // Bank details fields (required when creating a new salon)
-            bankAccountHolder, bankAccountNumber, bankIfsc, bankName
         } = req.body;
 
         if (!email || !password || !name || !role) {
@@ -62,22 +55,8 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
             return;
         }
 
-        // Validate bank details when creating a new salon
-        const isCreatingNewSalon = role === 'STYLIST' && salonName && salonAddress && !otp;
-        if (isCreatingNewSalon) {
-            if (!bankAccountHolder || !bankAccountNumber || !bankIfsc || !bankName) {
-                res.status(400).json({ error: 'Bank details are required when creating a new salon (Account Holder Name, Account Number, IFSC Code, Bank Name)' });
-                return;
-            }
-            if (!isValidIFSC(bankIfsc)) {
-                res.status(400).json({ error: 'Invalid IFSC code format. Expected format: 4 letters + 0 + 6 alphanumeric characters (e.g., SBIN0001234)' });
-                return;
-            }
-        }
-
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        // 🔥 Use transaction to ensure atomic creation
         let matchedSalonId: string | null = null;
         let isSalonAdmin = false;
         let usedInvite: any | null = null;
@@ -123,10 +102,12 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                 },
             });
 
-            // ✅ If stylist, create stylist profile immediately
             if (role === 'STYLIST') {
                 if (!matchedSalonId) {
-                    // Creating brand new salon
+                    // Creating brand new salon — auto-assign STARTER plan with TRIAL status
+                    const trialEndDate = new Date();
+                    trialEndDate.setMonth(trialEndDate.getMonth() + 1); // 1 month trial
+
                     const newSalon = await tx.salon.create({
                         data: {
                             name: salonName,
@@ -135,43 +116,54 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                             forMen: forMen !== undefined ? forMen : true,
                             forWomen: forWomen !== undefined ? forWomen : true,
                             forKids: forKids !== undefined ? forKids : false,
+                            // Subscription defaults
+                            subscriptionPlan: 'STARTER',
+                            subscriptionStatus: 'TRIAL',
+                            subscriptionStartDate: new Date(),
+                            subscriptionEndDate: trialEndDate,
+                            featuresEnabled: {
+                                basicBookings: true,
+                                staffManagement: true,
+                                customerAnalytics: false,
+                                repeatCustomerHistory: false,
+                                priorityListing: false,
+                                featuredBadge: false,
+                            },
                         }
                     });
                     matchedSalonId = newSalon.id;
                     isSalonAdmin = true;
+
+                    // Create subscription record
+                    await tx.salonSubscription.create({
+                        data: {
+                            salonId: newSalon.id,
+                            plan: 'STARTER',
+                            status: 'TRIAL',
+                            startDate: new Date(),
+                            endDate: trialEndDate,
+                        },
+                    });
                 } else if (usedInvite) {
-                    // Consume the invite
                     await tx.invite.update({
                         where: { id: usedInvite.id },
                         data: { used: true }
                     });
                 }
 
-                const stylist = await tx.stylist.create({
+                await tx.stylist.create({
                     data: {
                         userId: user.id,
-                        salonId: matchedSalonId, // Link to exactly this salon
+                        salonId: matchedSalonId,
                         specialization: null,
                         workStartTime: "09:00",
                         workEndTime: "18:00",
                         slotDurationMins: 30,
+                        bufferTimeMins: 5,
                         onboardingCompleted: false,
                         isSalonAdmin,
                     },
                 });
-
-                // Create bank details if creating a new salon
-                if (isCreatingNewSalon && bankAccountHolder && bankAccountNumber && bankIfsc && bankName) {
-                    await tx.bankDetails.create({
-                        data: {
-                            stylistId: stylist.id,
-                            accountHolderName: bankAccountHolder,
-                            accountNumber: bankAccountNumber,
-                            ifscCode: bankIfsc.toUpperCase(),
-                            bankName: bankName,
-                        }
-                    });
-                }
             }
 
             return user;
@@ -276,7 +268,6 @@ router.post('/forgot-password', async (req: AuthRequest, res: Response): Promise
             return;
         }
 
-        // Check if user exists
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user) {
             res.status(404).json({
@@ -286,18 +277,15 @@ router.post('/forgot-password', async (req: AuthRequest, res: Response): Promise
             return;
         }
 
-        // Generate secure reset token
         const resetToken = crypto.randomBytes(32).toString('hex');
         const expiresAt = new Date();
-        expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour expiry
+        expiresAt.setHours(expiresAt.getHours() + 1);
 
-        // Invalidate any existing unused tokens for this email
         await prisma.passwordReset.updateMany({
             where: { email, used: false },
             data: { used: true },
         });
 
-        // Create new reset token
         await prisma.passwordReset.create({
             data: {
                 email,
@@ -306,11 +294,9 @@ router.post('/forgot-password', async (req: AuthRequest, res: Response): Promise
             },
         });
 
-        // Build reset link
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
         const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
 
-        // Send email
         const emailSent = await sendPasswordResetEmail(email, resetLink);
 
         if (!emailSent) {
@@ -344,7 +330,6 @@ router.post('/reset-password', async (req: AuthRequest, res: Response): Promise<
             return;
         }
 
-        // Find valid reset token
         const resetRecord = await prisma.passwordReset.findUnique({
             where: { token },
         });
@@ -364,7 +349,6 @@ router.post('/reset-password', async (req: AuthRequest, res: Response): Promise<
             return;
         }
 
-        // Hash new password and update user
         const hashedPassword = await bcrypt.hash(newPassword, 12);
 
         await prisma.$transaction(async (tx) => {
@@ -415,7 +399,7 @@ router.get('/me', authenticateToken, async (req: AuthRequest, res: Response): Pr
             stylistProfile = await prisma.stylist.findUnique({
                 where: { userId: user.id },
                 include: {
-                    salon: { select: { id: true, name: true, address: true } },
+                    salon: { select: { id: true, name: true, address: true, subscriptionPlan: true, subscriptionStatus: true } },
                 },
             });
 

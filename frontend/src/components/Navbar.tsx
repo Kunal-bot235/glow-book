@@ -82,7 +82,7 @@ export default function Navbar() {
             }}>
                 {/* Logo */}
                 <Link
-                    href={user.role === 'CUSTOMER' ? '/salons' : '/dashboard'}
+                    href={user.role === 'ADMIN' ? '/admin' : user.role === 'CUSTOMER' ? '/salons' : '/dashboard'}
                     style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 9 }}
                 >
                     <div style={{
@@ -109,6 +109,8 @@ export default function Navbar() {
                             <Link href="/salons" className="nav-link">Salons</Link>
                             <Link href="/bookings" className="nav-link">My Bookings</Link>
                         </>
+                    ) : user.role === 'ADMIN' ? (
+                        <Link href="/admin" className="nav-link">Admin Panel</Link>
                     ) : (
                         <Link href="/dashboard" className="nav-link">Dashboard</Link>
                     )}
@@ -327,6 +329,8 @@ export default function Navbar() {
                             <Link href="/salons" onClick={() => setMobileOpen(false)} style={{ color: 'var(--text-secondary)', textDecoration: 'none', padding: '10px 12px', fontWeight: 500, borderRadius: 8, fontSize: '0.95rem' }}>Salons</Link>
                             <Link href="/bookings" onClick={() => setMobileOpen(false)} style={{ color: 'var(--text-secondary)', textDecoration: 'none', padding: '10px 12px', fontWeight: 500, borderRadius: 8, fontSize: '0.95rem' }}>My Bookings</Link>
                         </>
+                    ) : user.role === 'ADMIN' ? (
+                        <Link href="/admin" onClick={() => setMobileOpen(false)} style={{ color: 'var(--text-secondary)', textDecoration: 'none', padding: '10px 12px', fontWeight: 500, borderRadius: 8, fontSize: '0.95rem' }}>Admin Panel</Link>
                     ) : (
                         <Link href="/dashboard" onClick={() => setMobileOpen(false)} style={{ color: 'var(--text-secondary)', textDecoration: 'none', padding: '10px 12px', fontWeight: 500, borderRadius: 8, fontSize: '0.95rem' }}>Dashboard</Link>
                     )}
