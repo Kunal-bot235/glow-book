@@ -104,7 +104,7 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
 
             if (role === 'STYLIST') {
                 if (!matchedSalonId) {
-                    // Creating brand new salon — auto-assign STARTER plan with TRIAL status
+                    // Creating brand new salon — auto-assign BASIC plan with TRIAL status
                     const trialEndDate = new Date();
                     trialEndDate.setMonth(trialEndDate.getMonth() + 1); // 1 month trial
 
@@ -117,7 +117,7 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                             forWomen: forWomen !== undefined ? forWomen : true,
                             forKids: forKids !== undefined ? forKids : false,
                             // Subscription defaults
-                            subscriptionPlan: 'STARTER',
+                            subscriptionPlan: 'BASIC',
                             subscriptionStatus: 'TRIAL',
                             subscriptionStartDate: new Date(),
                             subscriptionEndDate: trialEndDate,
@@ -138,7 +138,7 @@ router.post('/register', async (req: AuthRequest, res: Response): Promise<void> 
                     await tx.salonSubscription.create({
                         data: {
                             salonId: newSalon.id,
-                            plan: 'STARTER',
+                            plan: 'BASIC',
                             status: 'TRIAL',
                             startDate: new Date(),
                             endDate: trialEndDate,

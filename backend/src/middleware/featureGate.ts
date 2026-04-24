@@ -5,14 +5,7 @@ import { AuthRequest } from './auth';
 const prisma = new PrismaClient();
 
 const PLAN_FEATURES: Record<string, Record<string, boolean>> = {
-    STARTER: {
-        basicBookings: true,
-        staffManagement: true,
-        customerAnalytics: false,
-        repeatCustomerHistory: false,
-        priorityListing: false,
-        featuredBadge: false,
-    },
+
     BASIC: {
         basicBookings: true,
         staffManagement: true,

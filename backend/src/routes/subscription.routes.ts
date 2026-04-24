@@ -1,8 +1,8 @@
 /**
  * Subscription Routes — salon plan management.
  *
- * Salons subscribe to plans: STARTER (₹99) | BASIC (₹299) | PREMIUM (₹699) | FEATURED (₹1499)
- * First 3 months of STARTER is an onboarding offer.
+ * Salons subscribe to plans: BASIC (₹299) | PREMIUM (₹699) | FEATURED (₹1499)
+ * First 30 days is a free trial of BASIC.
  */
 import { Router, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
@@ -26,14 +26,6 @@ const getRazorpay = (): Razorpay | null => {
 
 // Plan feature definitions
 const PLAN_FEATURES: Record<string, Record<string, boolean>> = {
-    STARTER: {
-        basicBookings: true,
-        staffManagement: true,
-        customerAnalytics: false,
-        repeatCustomerHistory: false,
-        priorityListing: false,
-        featuredBadge: false,
-    },
     BASIC: {
         basicBookings: true,
         staffManagement: true,
@@ -65,14 +57,6 @@ router.get('/plans', async (_req, res: Response): Promise<void> => {
     try {
         const settings = await getPlatformSettings();
         const plans = [
-            {
-                id: 'STARTER',
-                name: 'Starter',
-                price: settings.starterPlanPrice,
-                description: 'Perfect for new salons – ₹99/month (first 3 months onboarding offer)',
-                features: PLAN_FEATURES.STARTER,
-                highlight: 'Onboarding Offer',
-            },
             {
                 id: 'BASIC',
                 name: 'Basic',
@@ -139,7 +123,7 @@ router.get('/current', authenticateToken, requireRole('STYLIST'), async (req: Au
                 status: salon.subscriptionStatus,
                 startDate: salon.subscriptionStartDate,
                 endDate: salon.subscriptionEndDate,
-                features: PLAN_FEATURES[salon.subscriptionPlan] || PLAN_FEATURES.STARTER,
+                features: PLAN_FEATURES[salon.subscriptionPlan] || PLAN_FEATURES.BASIC,
                 latestPayment: latestSub,
             },
         });
@@ -153,8 +137,8 @@ router.get('/current', authenticateToken, requireRole('STYLIST'), async (req: Au
 router.post('/create-order', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
         const { plan } = req.body;
-        if (!plan || !['STARTER', 'BASIC', 'PREMIUM', 'FEATURED'].includes(plan)) {
-            res.status(400).json({ error: 'Valid plan is required (STARTER, BASIC, PREMIUM, FEATURED)' });
+        if (!plan || !['BASIC', 'PREMIUM', 'FEATURED'].includes(plan)) {
+            res.status(400).json({ error: 'Valid plan is required (BASIC, PREMIUM, FEATURED)' });
             return;
         }
 
@@ -168,7 +152,6 @@ router.post('/create-order', authenticateToken, requireRole('STYLIST'), async (r
 
         const settings = await getPlatformSettings();
         const priceMap: Record<string, number> = {
-            STARTER: settings.starterPlanPrice,
             BASIC: settings.basicPlanPrice,
             PREMIUM: settings.premiumPlanPrice,
             FEATURED: settings.featuredPlanPrice,
@@ -242,7 +225,6 @@ router.post('/verify', authenticateToken, requireRole('STYLIST'), async (req: Au
         endDate.setMonth(endDate.getMonth() + 1);
 
         const LISTING_PRIORITY: Record<string, number> = {
-            STARTER: 1,
             BASIC: 2,
             PREMIUM: 3,
             FEATURED: 4,
@@ -270,7 +252,7 @@ router.post('/verify', authenticateToken, requireRole('STYLIST'), async (req: Au
                     subscriptionStatus: 'ACTIVE',
                     subscriptionStartDate: startDate,
                     subscriptionEndDate: endDate,
-                    featuresEnabled: PLAN_FEATURES[plan] || PLAN_FEATURES.STARTER,
+                    featuresEnabled: PLAN_FEATURES[plan] || PLAN_FEATURES.BASIC,
                     isFeatured: plan === 'FEATURED',
                     listingPriority: LISTING_PRIORITY[plan] || 1,
                 },
