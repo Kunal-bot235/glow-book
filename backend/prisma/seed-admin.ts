@@ -21,7 +21,6 @@ async function main() {
             convenienceFeeAmount: 5.0,           // ₹5 default
             promotionalFreePeriodDays: 30,       // 1 month free
             platformLaunchDate: new Date(),      // Now
-            starterPlanPrice: 99,
             basicPlanPrice: 299,
             premiumPlanPrice: 699,
             featuredPlanPrice: 1499,
