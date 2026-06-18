@@ -61,7 +61,7 @@ interface Slot { startTime: string; endTime: string; status: 'available' | 'book
 interface FeeResult { feeRequired: boolean; feeAmount: number; isPromoActive: boolean; isUserInPromoWindow: boolean; }
 
 const SALON_IMAGES = [
-    'https://images.unsplash.com/photo-1560066984-138daaa7d936?w=1200&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1600948836101-f9ffda59d250?w=1200&auto=format&fit=crop',
     'https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?w=1200&auto=format&fit=crop',
     'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=1200&auto=format&fit=crop',
 ];

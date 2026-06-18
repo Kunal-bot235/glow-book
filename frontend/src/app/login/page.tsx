@@ -104,7 +104,7 @@ export default function LoginPage() {
             {/* Left panel — salon image */}
             <div className="login-hero-panel" style={{
                 flex: 1,
-                background: `linear-gradient(160deg, rgba(181,72,91,0.85) 0%, rgba(100,30,44,0.9) 100%), url('https://images.unsplash.com/photo-1560066984-138daaa7d936?w=900&auto=format&fit=crop') center/cover no-repeat`,
+                background: `linear-gradient(160deg, rgba(181,72,91,0.85) 0%, rgba(100,30,44,0.9) 100%), url('https://images.unsplash.com/photo-1600948836101-f9ffda59d250?w=900&auto=format&fit=crop') center/cover no-repeat`,
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'flex-end',
