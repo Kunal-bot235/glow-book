@@ -11,8 +11,24 @@ async function main() {
     await prisma.booking.deleteMany();
     await prisma.service.deleteMany();
     await prisma.stylist.deleteMany();
+    await prisma.salonSubscription.deleteMany();
     await prisma.salon.deleteMany();
     await prisma.user.deleteMany();
+    await prisma.platformSettings.deleteMany();
+
+    // ── Create PlatformSettings (singleton) ──────────────────────
+    await prisma.platformSettings.create({
+        data: {
+            id: 'singleton',
+            userBookingFeeEnabled: false,
+            convenienceFeeAmount: 5.0,
+            promotionalFreePeriodDays: 30,
+            basicPlanPrice: 299,
+            premiumPlanPrice: 699,
+            featuredPlanPrice: 1499,
+            defaultBufferTimeMins: 5,
+        },
+    });
 
     const password = await bcrypt.hash('password123', 12);
 
@@ -96,23 +112,24 @@ async function main() {
     });
 
     // ── Create Stylists ───────────────────────────────────────────
+    // stylist1, stylist3, stylist4 are salon admins (one per salon)
     const stylist1 = await prisma.stylist.create({
-        data: { userId: stylistUser1.id, salonId: salon1.id, specialization: 'Hair Coloring & Styling', workStartTime: '09:00', workEndTime: '19:00', slotDurationMins: 30 },
+        data: { userId: stylistUser1.id, salonId: salon1.id, specialization: 'Hair Coloring & Styling', workStartTime: '09:00', workEndTime: '19:00', slotDurationMins: 30, isSalonAdmin: true },
     });
     const stylist2 = await prisma.stylist.create({
-        data: { userId: stylistUser2.id, salonId: salon1.id, specialization: 'Bridal Makeup & Facial', workStartTime: '10:00', workEndTime: '20:00', slotDurationMins: 60 },
+        data: { userId: stylistUser2.id, salonId: salon1.id, specialization: 'Bridal Makeup & Facial', workStartTime: '10:00', workEndTime: '20:00', slotDurationMins: 60, isSalonAdmin: false },
     });
     const stylist3 = await prisma.stylist.create({
-        data: { userId: stylistUser3.id, salonId: salon2.id, specialization: 'Men\'s Grooming', workStartTime: '08:00', workEndTime: '17:00', slotDurationMins: 30 },
+        data: { userId: stylistUser3.id, salonId: salon2.id, specialization: 'Men\'s Grooming', workStartTime: '08:00', workEndTime: '17:00', slotDurationMins: 30, isSalonAdmin: true },
     });
     const stylist4 = await prisma.stylist.create({
-        data: { userId: stylistUser4.id, salonId: salon3.id, specialization: 'Skin Care & Threading', workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 },
+        data: { userId: stylistUser4.id, salonId: salon3.id, specialization: 'Skin Care & Threading', workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30, isSalonAdmin: true },
     });
     const stylist5 = await prisma.stylist.create({
-        data: { userId: stylistUser5.id, salonId: salon3.id, specialization: 'Kids Hair & Spa', workStartTime: '10:00', workEndTime: '17:00', slotDurationMins: 30 },
+        data: { userId: stylistUser5.id, salonId: salon3.id, specialization: 'Kids Hair & Spa', workStartTime: '10:00', workEndTime: '17:00', slotDurationMins: 30, isSalonAdmin: false },
     });
     const stylist6 = await prisma.stylist.create({
-        data: { userId: stylistUser6.id, salonId: salon1.id, specialization: 'Nail Art & Manicure', workStartTime: '09:30', workEndTime: '18:30', slotDurationMins: 45 },
+        data: { userId: stylistUser6.id, salonId: salon1.id, specialization: 'Nail Art & Manicure', workStartTime: '09:30', workEndTime: '18:30', slotDurationMins: 45, isSalonAdmin: false },
     });
 
     // ── Create Services ───────────────────────────────────────────
@@ -224,8 +241,14 @@ async function main() {
 
     console.log('✅ Seeding complete!');
     console.log('   📧 Customer logins: priya@example.com / rahul@example.com / anita@example.com');
-    console.log('   📧 Stylist logins:  vikram@example.com / meena@example.com / arjun@example.com');
+    console.log('   📧 Stylist logins (salon admins):');
+    console.log('       vikram@example.com  → Glamour Studio (Salon Admin ✓)');
+    console.log('       arjun@example.com   → Urban Cuts     (Salon Admin ✓)');
+    console.log('       deepa@example.com   → Serenity Spa   (Salon Admin ✓)');
+    console.log('   📧 Stylist logins (staff only):');
+    console.log('       meena@example.com / sumi@example.com / rohan@example.com');
     console.log('   🔑 Password for all: password123');
+    console.log('   💡 Log in as a salon admin to see the Plans tab on the dashboard.');
 }
 
 main()
