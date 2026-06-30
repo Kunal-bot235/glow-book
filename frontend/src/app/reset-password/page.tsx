@@ -68,7 +68,7 @@ function ResetPasswordForm() {
                         Reset your password
                     </h2>
                     <p style={{ opacity: 0.85, lineHeight: 1.6 }}>
-                        Choose a strong password to keep your GlowBook account secure.
+                        Choose a strong password to keep your Kut account secure.
                     </p>
                 </div>
             </div>

@@ -1,6 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+
+const formatDateInput = (value: string | null | undefined) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
@@ -38,6 +45,8 @@ export default function AdminPage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saveMsg, setSaveMsg] = useState('');
+    const [expiryDrafts, setExpiryDrafts] = useState<Record<string, string>>({});
+    const [updatingExpiryId, setUpdatingExpiryId] = useState<string | null>(null);
 
     // Editable settings form
     const [form, setForm] = useState({
@@ -69,6 +78,10 @@ export default function AdminPage() {
             setSettings(settingsData.settings);
             setSalons(salonsData.salons);
             setStats(statsData.stats);
+            setExpiryDrafts(salonsData.salons.reduce((acc: Record<string, string>, salon: any) => {
+                acc[salon.id] = formatDateInput(salon.subscriptionEndDate);
+                return acc;
+            }, {}));
             if (settingsData.settings) {
                 setForm({
                     userBookingFeeEnabled: settingsData.settings.userBookingFeeEnabled,
@@ -100,6 +113,15 @@ export default function AdminPage() {
             await api.toggleFeatured(salonId);
             loadAll();
         } catch (err: any) { alert(err.message || 'Failed'); }
+    };
+
+    const updateSalonExpiry = async (salonId: string) => {
+        try {
+            setUpdatingExpiryId(salonId);
+            await api.updateSalonSubscription(salonId, { subscriptionEndDate: expiryDrafts[salonId] || null });
+            await loadAll();
+        } catch (err: any) { alert(err.message || 'Failed to update expiry'); }
+        finally { setUpdatingExpiryId(null); }
     };
 
     if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
@@ -284,10 +306,22 @@ export default function AdminPage() {
                                                     {salon.subscriptionStatus}
                                                 </span>
                                             </td>
-                                            <td style={{ padding: '12px', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                                                {salon.subscriptionEndDate
-                                                    ? new Date(salon.subscriptionEndDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
-                                                    : '—'}
+                                            <td style={{ padding: '12px', color: 'var(--text-muted)', fontSize: '0.82rem', minWidth: 220 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                    <input
+                                                        type="date"
+                                                        className="input-field"
+                                                        value={expiryDrafts[salon.id] || ''}
+                                                        onChange={(e) => setExpiryDrafts(d => ({ ...d, [salon.id]: e.target.value }))}
+                                                        style={{ minWidth: 140, padding: '6px 10px' }}
+                                                    />
+                                                    <button
+                                                        onClick={() => updateSalonExpiry(salon.id)}
+                                                        disabled={updatingExpiryId === salon.id}
+                                                        style={{ padding: '6px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', background: 'var(--accent-primary)', color: 'white', fontSize: '0.75rem', fontWeight: 600 }}>
+                                                        {updatingExpiryId === salon.id ? 'Saving...' : 'Save'}
+                                                    </button>
+                                                </div>
                                             </td>
                                             <td style={{ padding: '12px', textAlign: 'center', fontWeight: 600 }}>{salon._count?.bookings || 0}</td>
                                             <td style={{ padding: '12px', textAlign: 'center' }}>

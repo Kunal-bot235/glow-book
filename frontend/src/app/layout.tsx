@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "GlowBook — Salon Booking Platform",
+  title: "Kut — Salon Booking Platform",
   description: "Discover nearby salons and book appointments with top stylists. Hyperlocal beauty booking made effortless.",
 };
 
@@ -20,7 +21,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AuthProvider>
           <Navbar />
-          <main>{children}</main>
+          <main style={{ minHeight: 'calc(100vh - 62px - 280px)' }}>{children}</main>
+          <Footer />
         </AuthProvider>
       </body>
     </html>

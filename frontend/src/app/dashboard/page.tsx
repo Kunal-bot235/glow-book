@@ -86,7 +86,7 @@ const AlertIcon = () => (
 );
 const ChartIcon = () => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-4 4"/>
+        <path d="M3 3v18h18" /><path d="M18 9l-5 5-4-4-4 4" />
     </svg>
 );
 
@@ -104,7 +104,10 @@ export default function DashboardPage() {
     const [hours, setHours] = useState({ workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30 as number | string, bufferTimeMins: 5 as number | string });
     const [hoursSaving, setHoursSaving] = useState(false);
     const [hoursMsg, setHoursMsg] = useState('');
-    const [newService, setNewService] = useState({ name: '', durationMins: 30 as number | string, price: '' as number | string, category: 'MEN' });
+    const [profile, setProfile] = useState({ description: '', specialization: '' });
+    const [profileSaving, setProfileSaving] = useState(false);
+    const [profileMsg, setProfileMsg] = useState('');
+    const [newService, setNewService] = useState({ name: '', description: '', durationMins: 30 as number | string, price: '' as number | string, category: 'MEN' });
     const [serviceSaving, setServiceSaving] = useState(false);
     const [newStaff, setNewStaff] = useState({ phone: '' });
     const [staffSaving, setStaffSaving] = useState(false);
@@ -140,12 +143,18 @@ export default function DashboardPage() {
         try {
             const [dashData, svcData] = await Promise.all([api.getDashboard(), api.getStylistServices()]);
             setDashboard(dashData); setServices(svcData.services);
-            if (dashData.stylist) setHours({
-                workStartTime: dashData.stylist.workStartTime,
-                workEndTime: dashData.stylist.workEndTime,
-                slotDurationMins: dashData.stylist.slotDurationMins,
-                bufferTimeMins: dashData.stylist.bufferTimeMins || 5,
-            });
+            if (dashData.stylist) {
+                setHours({
+                    workStartTime: dashData.stylist.workStartTime,
+                    workEndTime: dashData.stylist.workEndTime,
+                    slotDurationMins: dashData.stylist.slotDurationMins,
+                    bufferTimeMins: dashData.stylist.bufferTimeMins || 5,
+                });
+                setProfile({
+                    description: dashData.stylist.description || '',
+                    specialization: dashData.stylist.specialization || '',
+                });
+            }
             try {
                 const token = localStorage.getItem('token');
                 if (token) {
@@ -170,6 +179,22 @@ export default function DashboardPage() {
         finally { setHoursSaving(false); }
     };
 
+    const saveProfile = async () => {
+        setProfileSaving(true); setProfileMsg('');
+        try {
+            const result = await api.updateStylistProfile({
+                description: profile.description.trim(),
+                specialization: profile.specialization.trim(),
+            });
+            setDashboard((prev: any) => prev ? { ...prev, stylist: { ...prev.stylist, ...result.stylist } } : prev);
+            setProfileMsg('Profile updated successfully!');
+        } catch (err: any) {
+            setProfileMsg(err.message || 'Failed to update profile');
+        } finally {
+            setProfileSaving(false);
+        }
+    };
+
     const addService = async (e: React.FormEvent) => {
         e.preventDefault();
         const numericPrice = Number(newService.price);
@@ -177,7 +202,7 @@ export default function DashboardPage() {
         if (isNaN(numericPrice) || numericPrice <= 0) { alert('Price must be greater than 0'); return; }
         if (isNaN(numericDuration) || numericDuration <= 0) { alert('Duration must be greater than 0'); return; }
         setServiceSaving(true);
-        try { const d = await api.addService({ ...newService, price: numericPrice, durationMins: numericDuration }); setServices(p => [...p, d.service]); setNewService({ name: '', durationMins: 30, price: '', category: 'MEN' }); }
+        try { const d = await api.addService({ ...newService, price: numericPrice, durationMins: numericDuration }); setServices(p => [...p, d.service]); setNewService({ name: '', description: '', durationMins: 30, price: '', category: 'MEN' }); }
         catch (err: any) { alert(err.message || 'Failed'); }
         finally { setServiceSaving(false); }
     };
@@ -192,6 +217,16 @@ export default function DashboardPage() {
     const cancelBooking = async (id: string) => {
         if (!confirm('Cancel this booking?')) return;
         try { await api.cancelStylistBooking(id); loadDashboard(); } catch (err: any) { alert(err.message || 'Failed'); }
+    };
+
+    const approveBooking = async (id: string, slotData?: any) => {
+        try {
+            const body = slotData ? { date: slotData.date, startTime: slotData.startTime, endTime: slotData.endTime } : {};
+            await api.approveBooking(id, body);
+            loadDashboard();
+        } catch (err: any) {
+            alert(err.message || 'Failed to approve booking');
+        }
     };
 
     const completeBooking = async (b: any) => {
@@ -244,7 +279,7 @@ export default function DashboardPage() {
                 key: orderData.keyId,
                 amount: orderData.amount,
                 currency: orderData.currency,
-                name: 'GlowBook',
+                name: 'Kut',
                 description: `${plan} Plan Subscription`,
                 order_id: orderData.orderId,
                 prefill: { name: user?.name || '', email: user?.email || '' },
@@ -266,6 +301,7 @@ export default function DashboardPage() {
     const statusColor: Record<string, string> = {
         CONFIRMED: 'badge-success', CANCELLED: 'badge-danger', COMPLETED: 'badge-blue',
         WALKIN: 'badge-warning', DELAYED: 'badge-warning', RESCHEDULED: 'badge-purple',
+        PENDING_APPROVAL: 'badge-purple',
     };
 
     if (authLoading || loading) return <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>;
@@ -285,7 +321,7 @@ export default function DashboardPage() {
     const tabs = [
         { id: 'overview', label: 'Overview', icon: <LayoutIcon /> },
         { id: 'services', label: 'Services', icon: <ScissorsIcon /> },
-        { id: 'hours', label: 'Hours', icon: <ClockIcon /> },
+        { id: 'hours', label: 'Working Hours & Profile', icon: <ClockIcon /> },
         { id: 'staff', label: 'Staff', icon: <UsersIcon /> },
         ...(user?.isSalonAdmin ? [{ id: 'subscription' as const, label: 'Plan', icon: <CrownIcon /> }] : []),
         ...(user?.isSalonAdmin ? [{ id: 'analytics' as const, label: 'Analytics', icon: <ChartIcon /> }] : []),
@@ -337,6 +373,11 @@ export default function DashboardPage() {
                 <p style={{ color: 'var(--text-secondary)', marginTop: 6, fontSize: '0.92rem' }}>
                     Welcome back, <strong style={{ color: 'var(--text-primary)' }}>{user?.name}</strong>. Manage your schedule and bookings below.
                 </p>
+                {dashboard?.stylist?.description && (
+                    <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-light)', color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.45 }}>
+                        <strong style={{ color: 'var(--text-primary)' }}>Public bio:</strong> {dashboard.stylist.description}
+                    </div>
+                )}
                 {subscription?.status === 'TRIAL' && daysLeft !== null && (
                     <div style={{ marginTop: 10, background: '#FFFBEB', border: '1px solid #FCD34D', borderRadius: 8, padding: '8px 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: '#92400E' }}>
                         <AlertIcon /> Trial expires in <strong>{daysLeft} day{daysLeft !== 1 ? 's' : ''}</strong>. Upgrade your plan to continue.
@@ -432,11 +473,55 @@ export default function DashboardPage() {
                                                     <UserIcon /> {b.customer?.name}
                                                 </span>
                                             </div>
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                                <span className={`badge ${statusColor[b.status]}`}>{b.status}</span>
-                                                <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
+                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <span className={`badge ${statusColor[b.status]}`}>{b.status === 'PENDING_APPROVAL' ? 'Pending' : b.status}</span>
+                                                {b.status !== 'PENDING_APPROVAL' && (
+                                                    <button className="btn-danger" onClick={() => cancelBooking(b.id)} style={{ padding: '5px 12px', fontSize: '0.78rem' }}>Cancel</button>
+                                                )}
                                             </div>
                                         </div>
+
+                                        {/* Approval actions for proposed availability requests */}
+                                        {b.status === 'PENDING_APPROVAL' && (
+                                            <div style={{
+                                                marginTop: 12, padding: '14px 16px',
+                                                background: 'var(--bg-secondary)', borderRadius: 10,
+                                                border: '1px dashed var(--accent-primary)',
+                                            }}>
+                                                <p style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-primary)', marginBottom: 8 }}>
+                                                    ⏰ Customer proposed availability — select a slot to confirm:
+                                                </p>
+                                                {b.preferredSlots && Array.isArray(b.preferredSlots) && b.preferredSlots.length > 0 ? (
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                                                        {(b.preferredSlots as any[]).map((slot: any, idx: number) => (
+                                                            <button key={idx} className="btn-secondary"
+                                                                onClick={() => approveBooking(b.id, slot)}
+                                                                style={{
+                                                                    padding: '8px 14px', fontSize: '0.8rem',
+                                                                    border: '1px solid var(--accent-primary)',
+                                                                    borderRadius: 8,
+                                                                }}>
+                                                                ✓ {slot.date} @ {slot.startTime} – {slot.endTime}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 10 }}>
+                                                        No specific slots proposed. Approve with the default slot below.
+                                                    </p>
+                                                )}
+                                                <div style={{ display: 'flex', gap: 8 }}>
+                                                    <button className="btn-primary" onClick={() => approveBooking(b.id)}
+                                                        style={{ padding: '6px 16px', fontSize: '0.78rem' }}>
+                                                        Approve as-is
+                                                    </button>
+                                                    <button className="btn-danger" onClick={() => cancelBooking(b.id)}
+                                                        style={{ padding: '6px 16px', fontSize: '0.78rem' }}>
+                                                        Decline
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>
@@ -452,17 +537,24 @@ export default function DashboardPage() {
                     {services.length > 0 && (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px,1fr))', gap: 14, marginBottom: 24 }}>
                             {services.map(svc => (
-                                <div key={svc.id} className="glass-card" style={{ padding: 18 }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                        <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                            <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>{svc.category}</span>
-                                            <button onClick={(e) => handleRemoveService(svc.id, e)} style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', padding: 2 }} title="Remove Service">
-                                                <XCircleIcon />
-                                            </button>
+                                <div key={svc.id} className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                                    <div>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                            <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
+                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                                <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>{svc.category}</span>
+                                                <button onClick={(e) => handleRemoveService(svc.id, e)} style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', padding: 2 }} title="Remove Service">
+                                                    <XCircleIcon />
+                                                </button>
+                                            </div>
                                         </div>
+                                        {svc.description && (
+                                            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.3 }}>
+                                                {svc.description}
+                                            </p>
+                                        )}
                                     </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: '0.85rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: '0.85rem' }}>
                                         <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}><ClockIcon /> {svc.durationMins} min</span>
                                         <span style={{ color: 'var(--accent-primary)', fontWeight: 700 }}>₹{svc.price}</span>
                                     </div>
@@ -473,7 +565,7 @@ export default function DashboardPage() {
                     <div className="glass-card" style={{ padding: 24 }}>
                         <h3 style={{ fontWeight: 700, marginBottom: 18, fontSize: '1rem' }}>Add New Service</h3>
                         <form onSubmit={addService}>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 12, marginBottom: 16 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 12, marginBottom: 14 }}>
                                 <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Service Name</label>
                                     <input className="input-field" value={newService.name} onChange={e => setNewService(s => ({ ...s, name: e.target.value }))} placeholder="e.g. Hair Spa" required /></div>
                                 <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Category</label>
@@ -489,6 +581,10 @@ export default function DashboardPage() {
                                         const v = e.target.value; if (v === '' || /^\d+$/.test(v)) setNewService(s => ({ ...s, price: v === '' ? '' : v }));
                                     }} /></div>
                             </div>
+                            <div style={{ marginBottom: 16 }}>
+                                <label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Service Description</label>
+                                <textarea className="input-field" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }} value={newService.description} onChange={e => setNewService(s => ({ ...s, description: e.target.value }))} placeholder="Mention what products you use, etc. (optional)" />
+                            </div>
                             <button type="submit" className="btn-primary" disabled={serviceSaving}>{serviceSaving ? 'Adding...' : '+ Add Service'}</button>
                         </form>
                     </div>
@@ -498,8 +594,8 @@ export default function DashboardPage() {
             {/* Hours Tab */}
             {activeTab === 'hours' && (
                 <div className="fade-in">
-                    <div className="glass-card" style={{ padding: 28, maxWidth: 480 }}>
-                        <div className="section-heading">Working Hours & Buffer</div>
+                    <div className="glass-card" style={{ padding: 28, maxWidth: 640 }}>
+                        <div className="section-heading">Working Hours & Profile</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                             <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Start Time</label>
                                 <input type="time" className="input-field" value={hours.workStartTime} onChange={e => setHours(h => ({ ...h, workStartTime: e.target.value }))} /></div>
@@ -518,6 +614,14 @@ export default function DashboardPage() {
                             </div>
                             <button className="btn-primary" onClick={saveHours} disabled={hoursSaving}>{hoursSaving ? 'Saving...' : 'Save Hours'}</button>
                             {hoursMsg && <p style={{ color: hoursMsg.includes('success') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem' }}>{hoursMsg}</p>}
+                            <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Specialization</label>
+                                    <input className="input-field" value={profile.specialization} onChange={e => setProfile(p => ({ ...p, specialization: e.target.value }))} placeholder="e.g. Bridal makeup" /></div>
+                                <div><label style={{ display: 'block', marginBottom: 6, fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-secondary)' }}>Short Bio</label>
+                                    <textarea className="input-field" style={{ minHeight: 90, resize: 'vertical', fontFamily: 'inherit' }} value={profile.description} onChange={e => setProfile(p => ({ ...p, description: e.target.value }))} placeholder="Tell customers about your expertise, style, and specialties." /></div>
+                                <button className="btn-primary" onClick={saveProfile} disabled={profileSaving}>{profileSaving ? 'Saving...' : 'Save Profile'}</button>
+                                {profileMsg && <p style={{ color: profileMsg.includes('success') ? 'var(--success)' : 'var(--danger)', fontSize: '0.85rem' }}>{profileMsg}</p>}
+                            </div>
                         </div>
                     </div>
                 </div>

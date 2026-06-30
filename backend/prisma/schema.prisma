@@ -95,6 +95,7 @@ model Stylist {
   salonId             String?
   salon               Salon?    @relation(fields: [salonId], references: [id])
   specialization      String?
+  description         String?                        // Expertise showcase (e.g. "10 yrs experience in bridal makeup")
   workStartTime       String    @default("09:00")
   workEndTime         String    @default("18:00")
   slotDurationMins    Int       @default(30)
@@ -114,6 +115,7 @@ model Service {
   stylistId    String?
   stylist      Stylist?  @relation(fields: [stylistId], references: [id])
   name         String
+  description  String?                              // Service details (e.g. "Uses OPI gel products")
   durationMins Int
   price        Float
   category     String    @default("MEN")
@@ -146,8 +148,11 @@ model Booking {
   // ─── Scheduling fields ───
   serviceDuration      Int?                            // Snapshot of service duration at booking time
   bufferTime           Int?                            // Snapshot of buffer time at booking time
+  // ─── Preferred availability ───
+  preferredSlots       Json?                           // Customer preferred times: [{date, startTime, endTime}]
+  adminNotes           String?                         // Stylist/admin scheduling notes
   // ─── Status & cancellation ───
-  status               String    @default("CONFIRMED") // CONFIRMED | COMPLETED | CANCELLED | DELAYED | RESCHEDULED | PENDING_SALON_PAYMENT
+  status               String    @default("CONFIRMED") // CONFIRMED | COMPLETED | CANCELLED | DELAYED | RESCHEDULED | PENDING_APPROVAL
   cancellationDeadline DateTime?
   createdAt            DateTime  @default(now())
   ratings              Rating[]

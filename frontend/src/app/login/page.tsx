@@ -153,7 +153,7 @@ export default function LoginPage() {
                     <div style={{ display: 'none' }} className="login-branding-show">
                         <div style={{ marginBottom: 8 }}>
                             <span style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                                Glow<span style={{ color: 'var(--accent-primary)' }}>Book</span>
+                                <span style={{ color: 'var(--accent-primary)' }}>K</span>ut
                             </span>
                         </div>
                     </div>
@@ -162,7 +162,7 @@ export default function LoginPage() {
                         Welcome back
                     </h1>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: 28, fontSize: '0.95rem' }}>
-                        Sign in to your GlowBook account
+                        Sign in to your Kut account
                     </p>
 
                     <form onSubmit={handleSubmit}>
@@ -269,7 +269,8 @@ export default function LoginPage() {
                         <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
                             <div>Customer: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>priya@example.com</code></div>
                             <div>Stylist: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>vikram@example.com</code></div>
-                            <div>Password: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>password123</code></div>
+                            <div>Admin: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>admin@kut.in</code></div>
+                            <div>Password: <code style={{ background: 'white', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--border-color)' }}>password123</code> (admin123 for Admin)</div>
                         </div>
                     </div>
                 </div>

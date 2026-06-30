@@ -40,10 +40,23 @@ export function authenticateToken(req: AuthRequest, res: Response, next: NextFun
 }
 
 export function requireRole(...roles: string[]) {
-    return (req: AuthRequest, res: Response, next: NextFunction): void => {
+    return async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
         if (!req.user) {
             res.status(401).json({ error: 'Not authenticated' });
             return;
+        }
+        try {
+            const { PrismaClient } = await import('@prisma/client');
+            const prisma = new PrismaClient();
+            const dbUser = await prisma.user.findUnique({
+                where: { id: req.user.id },
+                select: { role: true },
+            });
+            if (dbUser) {
+                req.user.role = dbUser.role;
+            }
+        } catch (error) {
+            console.error('requireRole db check failed:', error);
         }
         if (!roles.includes(req.user.role)) {
             res.status(403).json({ error: 'Insufficient permissions' });

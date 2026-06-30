@@ -17,6 +17,39 @@ import { getPlatformSettings } from '../lib/feeCalculator';
 const prisma = new PrismaClient();
 const router = Router();
 
+const PLAN_FEATURES: Record<string, Record<string, boolean>> = {
+    BASIC: {
+        basicBookings: true,
+        staffManagement: true,
+        customerAnalytics: false,
+        repeatCustomerHistory: false,
+        priorityListing: false,
+        featuredBadge: false,
+    },
+    PREMIUM: {
+        basicBookings: true,
+        staffManagement: true,
+        customerAnalytics: true,
+        repeatCustomerHistory: true,
+        priorityListing: true,
+        featuredBadge: false,
+    },
+    FEATURED: {
+        basicBookings: true,
+        staffManagement: true,
+        customerAnalytics: true,
+        repeatCustomerHistory: true,
+        priorityListing: true,
+        featuredBadge: true,
+    },
+};
+
+const LISTING_PRIORITY: Record<string, number> = {
+    BASIC: 2,
+    PREMIUM: 3,
+    FEATURED: 4,
+};
+
 // GET /api/admin/settings — get all platform settings
 router.get('/settings', authenticateToken, requireRole('ADMIN'), async (_req: AuthRequest, res: Response): Promise<void> => {
     try {
@@ -86,6 +119,8 @@ router.get('/subscriptions', authenticateToken, requireRole('ADMIN'), async (_re
                 subscriptionStartDate: true,
                 subscriptionEndDate: true,
                 isFeatured: true,
+                featuresEnabled: true,
+                listingPriority: true,
                 _count: { select: { bookings: true, stylists: true } },
             },
             orderBy: { createdAt: 'desc' },
@@ -155,18 +190,69 @@ router.patch('/salons/:id/feature', authenticateToken, requireRole('ADMIN'), asy
             return;
         }
 
-        // Only salons on FEATURED plan can be featured (or admin can override)
+        const nextFeatured = !salon.isFeatured;
+        const effectivePlan = nextFeatured ? 'FEATURED' : salon.subscriptionPlan === 'FEATURED' ? 'PREMIUM' : salon.subscriptionPlan;
+
         const updated = await prisma.salon.update({
             where: { id: req.params.id },
-            data: { isFeatured: !salon.isFeatured },
+            data: {
+                isFeatured: nextFeatured,
+                subscriptionPlan: nextFeatured || salon.subscriptionPlan === 'FEATURED' ? effectivePlan : undefined,
+                featuresEnabled: nextFeatured ? PLAN_FEATURES.FEATURED : PLAN_FEATURES[effectivePlan] || PLAN_FEATURES.BASIC,
+                listingPriority: nextFeatured ? LISTING_PRIORITY.FEATURED : LISTING_PRIORITY[effectivePlan] || 1,
+            },
         });
 
         res.json({
-            salon: { id: updated.id, name: updated.name, isFeatured: updated.isFeatured },
+            salon: { id: updated.id, name: updated.name, isFeatured: updated.isFeatured, subscriptionPlan: updated.subscriptionPlan },
             message: updated.isFeatured ? 'Salon marked as featured' : 'Featured status removed',
         });
     } catch (error) {
         console.error('Toggle featured error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// PATCH /api/admin/salons/:id/subscription — update salon expiry and status
+router.patch('/salons/:id/subscription', authenticateToken, requireRole('ADMIN'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const salon = await prisma.salon.findUnique({ where: { id: req.params.id } });
+        if (!salon) {
+            res.status(404).json({ error: 'Salon not found' });
+            return;
+        }
+
+        const { subscriptionEndDate, subscriptionStatus } = req.body;
+        const updateData: any = {};
+
+        if (subscriptionEndDate !== undefined) {
+            if (subscriptionEndDate === null || subscriptionEndDate === '') {
+                updateData.subscriptionEndDate = null;
+            } else {
+                const parsedDate = new Date(subscriptionEndDate);
+                if (Number.isNaN(parsedDate.getTime())) {
+                    res.status(400).json({ error: 'Invalid subscription end date' });
+                    return;
+                }
+                updateData.subscriptionEndDate = parsedDate;
+            }
+        }
+
+        if (subscriptionStatus !== undefined) {
+            updateData.subscriptionStatus = subscriptionStatus;
+        }
+
+        const updated = await prisma.salon.update({
+            where: { id: req.params.id },
+            data: updateData,
+        });
+
+        res.json({
+            salon: { id: updated.id, subscriptionEndDate: updated.subscriptionEndDate, subscriptionStatus: updated.subscriptionStatus },
+            message: 'Subscription updated successfully',
+        });
+    } catch (error) {
+        console.error('Update salon subscription error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

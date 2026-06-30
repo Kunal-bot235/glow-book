@@ -30,7 +30,7 @@ async function main() {
     console.log('  ✅ PlatformSettings created');
 
     // ─── 2. Admin User ───
-    const adminEmail = 'admin@glowbook.in';
+    const adminEmail = 'admin@kut.in';
     const adminPassword = await bcrypt.hash('admin123', 12);
 
     await prisma.user.upsert({

@@ -117,13 +117,18 @@ router.get('/current', authenticateToken, requireRole('STYLIST'), async (req: Au
             }
         }
 
+        const effectivePlan = salon.isFeatured ? 'FEATURED' : salon.subscriptionPlan;
+        const effectiveFeatures = (salon.featuresEnabled && typeof salon.featuresEnabled === 'object'
+            ? salon.featuresEnabled as Record<string, boolean>
+            : PLAN_FEATURES[effectivePlan] || PLAN_FEATURES.BASIC);
+
         res.json({
             subscription: {
-                plan: salon.subscriptionPlan,
+                plan: effectivePlan,
                 status: salon.subscriptionStatus,
                 startDate: salon.subscriptionStartDate,
                 endDate: salon.subscriptionEndDate,
-                features: PLAN_FEATURES[salon.subscriptionPlan] || PLAN_FEATURES.BASIC,
+                features: effectiveFeatures,
                 latestPayment: latestSub,
             },
         });

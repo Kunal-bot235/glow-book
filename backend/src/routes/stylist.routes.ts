@@ -53,7 +53,7 @@ router.get('/dashboard', authenticateToken, requireRole('STYLIST'), async (req: 
             where: {
                 stylistId: stylist.id,
                 date: { gt: today },
-                status: { in: ['CONFIRMED', 'RESCHEDULED'] },
+                status: { in: ['CONFIRMED', 'RESCHEDULED', 'PENDING_APPROVAL'] },
             },
             include: {
                 customer: { select: { id: true, name: true, phone: true } },
@@ -257,7 +257,7 @@ router.post('/staff', authenticateToken, requireRole('STYLIST'), async (req: Aut
             try {
                 const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
                 await client.messages.create({
-                    body: `You're invited to join GlowBook! Your Salon Code is ${otp}. Register here: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/register`,
+                    body: `You're invited to join Kut! Your Salon Code is ${otp}. Register here: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/register`,
                     from: process.env.TWILIO_PHONE_NUMBER,
                     to: phone
                 });
@@ -268,7 +268,7 @@ router.post('/staff', authenticateToken, requireRole('STYLIST'), async (req: Aut
                 return;
             }
         } else {
-            console.log(`[Twilio Mock] Sending SMS to ${phone}: "You're invited to GlowBook! Your Salon Code is ${otp}"`);
+            console.log(`[Twilio Mock] Sending SMS to ${phone}: "You're invited to Kut! Your Salon Code is ${otp}"`);
         }
 
         res.status(201).json({ message: 'Invited staff successfully (Check SMS/Logs for Salon Code)', invite });
@@ -391,6 +391,35 @@ router.patch('/hours', authenticateToken, requireRole('STYLIST'), async (req: Au
     }
 });
 
+// PATCH /api/stylist/profile — update public profile details
+router.patch('/profile', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { description, specialization } = req.body;
+
+        const stylist = await prisma.stylist.findUnique({
+            where: { userId: req.user!.id },
+        });
+
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
+            return;
+        }
+
+        const updated = await prisma.stylist.update({
+            where: { id: stylist.id },
+            data: {
+                ...(typeof description === 'string' ? { description: description.trim() || null } : {}),
+                ...(typeof specialization === 'string' ? { specialization: specialization.trim() || null } : {}),
+            },
+        });
+
+        res.json({ stylist: updated });
+    } catch (error) {
+        console.error('Update profile error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
 // GET /api/stylist/services — list stylist's services
 router.get('/services', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
@@ -418,7 +447,7 @@ router.get('/services', authenticateToken, requireRole('STYLIST'), async (req: A
 // POST /api/stylist/services — add a service
 router.post('/services', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { name, durationMins, price, category } = req.body;
+        const { name, description, durationMins, price, category } = req.body;
 
         const stylist = await prisma.stylist.findUnique({
             where: { userId: req.user!.id },
@@ -442,6 +471,7 @@ router.post('/services', authenticateToken, requireRole('STYLIST'), async (req: 
         const service = await prisma.service.create({
             data: {
                 name,
+                description,
                 durationMins: durationMins || 30,
                 price: price || 0,
                 category: category || 'MEN',

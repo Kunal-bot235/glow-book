@@ -28,7 +28,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
             include: {
                 stylists: {
                     select: {
-                        id: true, specialization: true, workStartTime: true, workEndTime: true,
+                        id: true, specialization: true, description: true, workStartTime: true, workEndTime: true,
                         bufferTimeMins: true,
                         user: { select: { avgRating: true, totalRatings: true } },
                     },

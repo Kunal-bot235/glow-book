@@ -50,11 +50,13 @@ export const api = {
     createBooking: (body: any) => apiFetch('/bookings', { method: 'POST', body: JSON.stringify(body) }),
     getMyBookings: () => apiFetch('/bookings/my'),
     cancelBooking: (id: string) => apiFetch(`/bookings/${id}/cancel`, { method: 'PATCH' }),
+    approveBooking: (id: string, body: any) => apiFetch(`/bookings/${id}/approve`, { method: 'PATCH', body: JSON.stringify(body) }),
     checkBookingFee: () => apiFetch('/bookings/fee-check'),
 
     // Stylist
     getDashboard: () => apiFetch('/stylist/dashboard'),
     updateHours: (body: any) => apiFetch('/stylist/hours', { method: 'PATCH', body: JSON.stringify(body) }),
+    updateStylistProfile: (body: any) => apiFetch('/stylist/profile', { method: 'PATCH', body: JSON.stringify(body) }),
     getStylistServices: () => apiFetch('/stylist/services'),
     addService: (body: any) => apiFetch('/stylist/services', { method: 'POST', body: JSON.stringify(body) }),
     removeService: (id: string) => apiFetch(`/stylist/services/${id}`, { method: 'DELETE' }),
@@ -79,9 +81,12 @@ export const api = {
     getAdminSubscriptions: () => apiFetch('/admin/subscriptions'),
     getAdminStats: () => apiFetch('/admin/stats'),
     toggleFeatured: (salonId: string) => apiFetch(`/admin/salons/${salonId}/feature`, { method: 'PATCH' }),
+    updateSalonSubscription: (salonId: string, body: any) => apiFetch(`/admin/salons/${salonId}/subscription`, { method: 'PATCH', body: JSON.stringify(body) }),
 
     // Notifications
     getNotifications: () => apiFetch('/notifications'),
     markRead: (id: string) => apiFetch(`/notifications/${id}/read`, { method: 'PATCH' }),
     markAllRead: () => apiFetch('/notifications/read-all', { method: 'PATCH' }),
+    deleteNotification: (id: string) => apiFetch(`/notifications/${id}`, { method: 'DELETE' }),
+    clearAllNotifications: () => apiFetch('/notifications/clear-all', { method: 'DELETE' }),
 };

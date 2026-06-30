@@ -88,6 +88,8 @@ export default function SalonDetailPage() {
     const [bookingError, setBookingError] = useState('');
     // Fee state
     const [feeInfo, setFeeInfo] = useState<FeeResult | null>(null);
+    const [proposePreferred, setProposePreferred] = useState(false);
+    const [preferredSlots, setPreferredSlots] = useState<any[]>([]);
     const [feeLoading, setFeeLoading] = useState(false);
     const imgIdx = parseInt(salonId?.slice(-1) || '0', 16) % SALON_IMAGES.length;
 
@@ -136,10 +138,26 @@ export default function SalonDetailPage() {
     const handleStylistChange = (stylist: any) => { setSelectedStylist(stylist); loadSlots(stylist, selectedDate); };
 
     const confirmBooking = async () => {
-        if (!selectedSlot || !selectedStylist || !selectedService) return;
+        if ((!selectedSlot && !proposePreferred) || !selectedStylist || !selectedService) return;
         setBookingLoading(true); setBookingError('');
 
         try {
+            // ─── Case 0: Preferred slots request (Free booking request, pending approval) ───
+            if (proposePreferred) {
+                await api.createBooking({
+                    stylistId: selectedStylist.id,
+                    serviceId: selectedService.id,
+                    salonId,
+                    date: preferredSlots[0].date,
+                    startTime: preferredSlots[0].startTime,
+                    endTime: preferredSlots[0].endTime,
+                    preferredSlots: preferredSlots,
+                });
+                setBookingSuccess(true);
+                setBookingLoading(false);
+                return;
+            }
+
             // ─── Case 1: Free booking (promo period) ───
             if (!feeInfo?.feeRequired) {
                 await api.createBooking({
@@ -147,8 +165,8 @@ export default function SalonDetailPage() {
                     serviceId: selectedService.id,
                     salonId,
                     date: selectedDate,
-                    startTime: selectedSlot.startTime,
-                    endTime: selectedSlot.endTime,
+                    startTime: selectedSlot!.startTime,
+                    endTime: selectedSlot!.endTime,
                 });
                 setBookingSuccess(true);
                 setBookingLoading(false);
@@ -165,7 +183,7 @@ export default function SalonDetailPage() {
                 key: orderData.keyId,
                 amount: orderData.amount,
                 currency: orderData.currency,
-                name: 'GlowBook',
+                name: 'Kut',
                 description: `Convenience fee for ${selectedService.name}`,
                 order_id: orderData.orderId,
                 prefill: { name: user?.name || '', email: user?.email || '' },
@@ -188,8 +206,8 @@ export default function SalonDetailPage() {
                             serviceId: selectedService.id,
                             salonId,
                             date: selectedDate,
-                            startTime: selectedSlot.startTime,
-                            endTime: selectedSlot.endTime,
+                            startTime: selectedSlot!.startTime,
+                            endTime: selectedSlot!.endTime,
                             razorpayPaymentId: response.razorpay_payment_id,
                         });
                         setBookingSuccess(true);
@@ -226,31 +244,55 @@ export default function SalonDetailPage() {
         return (
             <div className="container" style={{ paddingTop: 60 }}>
                 <div className="glass-card fade-in" style={{ maxWidth: 520, margin: '0 auto', padding: 48, textAlign: 'center' }}>
-                    <div style={{ color: 'var(--success)', marginBottom: 16, display: 'flex', justifyContent: 'center' }}>
-                        <CheckCircleIcon />
+                    <div style={{ color: proposePreferred ? 'var(--info)' : 'var(--success)', marginBottom: 16, display: 'flex', justifyContent: 'center' }}>
+                        {proposePreferred ? (
+                            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+                            </svg>
+                        ) : (
+                            <CheckCircleIcon />
+                        )}
                     </div>
-                    <h2 style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 6 }}>Booking Confirmed!</h2>
+                    <h2 style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 6 }}>
+                        {proposePreferred ? 'Request Submitted!' : 'Booking Confirmed!'}
+                    </h2>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>{salon.name}</p>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 20 }}>
                         {selectedService?.name} with {selectedStylist?.user?.name}
                     </p>
                     <div style={{ background: 'var(--bg-secondary)', borderRadius: 10, padding: '16px 20px', marginBottom: 24 }}>
-                        <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap', fontSize: '0.9rem' }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
-                                <CalendarIcon /> {selectedDate}
-                            </span>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
-                                <ClockIcon size={16} /> {selectedSlot?.startTime} – {selectedSlot?.endTime}
-                            </span>
-                        </div>
-                        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-                            {feeInfo?.feeRequired ? (
-                                <span className="badge badge-blue">Fee Paid: ₹{convenienceFee}</span>
-                            ) : (
-                                <span className="badge badge-success">🎉 Free Booking (Promo)</span>
-                            )}
-                            <span style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1rem' }}>Pay ₹{servicePrice} at Salon</span>
-                        </div>
+                        {proposePreferred ? (
+                            <div>
+                                <p style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)', marginBottom: 6 }}>Proposed Slots:</p>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
+                                    {preferredSlots.map((s, idx) => (
+                                        <span key={idx} style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                                            • {s.date} @ {s.startTime} – {s.endTime}
+                                        </span>
+                                    ))}
+                                </div>
+                                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 12 }}>Stylist will review and confirm one of these slots.</p>
+                            </div>
+                        ) : (
+                            <>
+                                <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap', fontSize: '0.9rem' }}>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
+                                        <CalendarIcon /> {selectedDate}
+                                    </span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
+                                        <ClockIcon size={16} /> {selectedSlot?.startTime} – {selectedSlot?.endTime}
+                                    </span>
+                                </div>
+                                <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                    {feeInfo?.feeRequired ? (
+                                        <span className="badge badge-blue">Fee Paid: ₹{convenienceFee}</span>
+                                    ) : (
+                                        <span className="badge badge-success">🎉 Free Booking (Promo)</span>
+                                    )}
+                                    <span style={{ fontWeight: 700, color: 'var(--accent-primary)', fontSize: '1rem' }}>Pay ₹{servicePrice} at Salon</span>
+                                </div>
+                            </>
+                        )}
                     </div>
                     <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
                         <button className="btn-primary" onClick={() => router.push('/bookings')}>View My Bookings</button>
@@ -361,10 +403,13 @@ export default function SalonDetailPage() {
                                 {salon.services.map((svc: any) => (
                                     <div key={svc.id} className="glass-card" onClick={() => selectService(svc)} style={{ padding: 18, cursor: 'pointer' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                                            <h3 style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>{svc.name}</h3>
+                                            <div style={{ flex: 1, paddingRight: 8 }}>
+                                                <h3 style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>{svc.name}</h3>
+                                                {svc.description && <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.3 }}>{svc.description}</p>}
+                                            </div>
                                             <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>{svc.category}</span>
                                         </div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
                                             <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
                                                 <ClockIcon /> {svc.durationMins} min
                                             </span>
@@ -397,7 +442,8 @@ export default function SalonDetailPage() {
                                             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
                                                 <RatingDisplay rating={stylist.user?.avgRating} count={stylist.user?.totalRatings} size="sm" showStars={false} />
                                             </div>
-                                            {stylist.specialization && <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 6 }}>{stylist.specialization}</p>}
+                                            {stylist.specialization && <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: 6, fontWeight: 600 }}>{stylist.specialization}</p>}
+                                            {stylist.description && <p style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginBottom: 10, fontStyle: 'italic', padding: '0 10px', lineHeight: 1.3 }}>"{stylist.description}"</p>}
                                             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                                                 {salon.services.filter((s: any) => s.stylistId === stylist.id).length} services
                                             </p>
@@ -421,10 +467,13 @@ export default function SalonDetailPage() {
                                     ) : salon.services.filter((s: any) => s.stylistId === browseStylist.id).map((svc: any) => (
                                         <div key={svc.id} className="glass-card" onClick={() => selectService(svc, browseStylist)} style={{ padding: 18, cursor: 'pointer' }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                                                <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
+                                                <div style={{ flex: 1, paddingRight: 8 }}>
+                                                    <h3 style={{ fontWeight: 600, fontSize: '0.95rem' }}>{svc.name}</h3>
+                                                    {svc.description && <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.3 }}>{svc.description}</p>}
+                                                </div>
                                                 <span className={`badge badge-${svc.category === 'MEN' ? 'blue' : svc.category === 'WOMEN' ? 'purple' : 'warning'}`}>{svc.category}</span>
                                             </div>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
                                                 <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
                                                     <ClockIcon /> {svc.durationMins} min
                                                 </span>
@@ -474,6 +523,13 @@ export default function SalonDetailPage() {
                             </div>
                         )}
 
+                        {selectedStylist?.description && (
+                            <div style={{ marginBottom: 18, padding: '12px 14px', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px solid var(--border-light)' }}>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 600, marginBottom: 6 }}>About this stylist</div>
+                                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.45 }}>{selectedStylist.description}</p>
+                            </div>
+                        )}
+
                         {/* Date selector */}
                         <div style={{ marginBottom: 22 }}>
                             <label style={{ fontSize: '0.83rem', color: 'var(--text-muted)', display: 'block', marginBottom: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.4px' }}>Date</label>
@@ -502,6 +558,22 @@ export default function SalonDetailPage() {
                         </div>
 
                         {/* Slots */}
+                        <div style={{ marginBottom: 16, padding: '10px 14px', background: 'var(--bg-secondary)', borderRadius: 10 }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={proposePreferred}
+                                    onChange={(e) => {
+                                        setProposePreferred(e.target.checked);
+                                        setSelectedSlot(null);
+                                        setPreferredSlots([]);
+                                    }}
+                                    style={{ width: 16, height: 16, accentColor: 'var(--accent-primary)' }}
+                                />
+                                Propose preferred slots (Select up to 3 options for salon to approve)
+                            </label>
+                        </div>
+
                         {slotsLoading ? (
                             <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><div className="spinner" /></div>
                         ) : !selectedDate ? (
@@ -528,10 +600,30 @@ export default function SalonDetailPage() {
                                             return `${h12}:${m.toString().padStart(2, '0')} ${period}`;
                                         };
                                         const timeStr = formatTime12h(slot.startTime);
+                                        const isSelectedInPreferred = preferredSlots.some(s => s.date === selectedDate && s.startTime === slot.startTime);
+                                        const isSelectedSingle = selectedSlot?.startTime === slot.startTime;
+
+                                        const handleSlotClick = () => {
+                                            if (slot.status !== 'available') return;
+                                            if (proposePreferred) {
+                                                if (isSelectedInPreferred) {
+                                                    setPreferredSlots(prev => prev.filter(s => !(s.date === selectedDate && s.startTime === slot.startTime)));
+                                                } else {
+                                                    if (preferredSlots.length >= 3) {
+                                                        alert('You can select up to 3 preferred slots.');
+                                                        return;
+                                                    }
+                                                    setPreferredSlots(prev => [...prev, { date: selectedDate, startTime: slot.startTime, endTime: slot.endTime }]);
+                                                }
+                                            } else {
+                                                setSelectedSlot(slot);
+                                            }
+                                        };
+
                                         return (
                                             <button key={i} disabled={slot.status === 'booked' || slot.status === 'past'}
-                                                className={slot.status === 'booked' ? 'slot-booked' : slot.status === 'past' ? 'slot-past' : `slot-available ${selectedSlot?.startTime === slot.startTime ? 'selected' : ''}`}
-                                                onClick={() => slot.status === 'available' && setSelectedSlot(slot)}>
+                                                className={slot.status === 'booked' ? 'slot-booked' : slot.status === 'past' ? 'slot-past' : `slot-available ${(proposePreferred ? isSelectedInPreferred : isSelectedSingle) ? 'selected' : ''}`}
+                                                onClick={handleSlotClick}>
                                                 {timeStr}
                                             </button>
                                         );
@@ -540,9 +632,14 @@ export default function SalonDetailPage() {
                             </>
                         )}
 
-                        {selectedSlot && (
+                        {((selectedSlot && !proposePreferred) || (proposePreferred && preferredSlots.length > 0)) && (
                             <div style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-end' }}>
-                                <button className="btn-primary" onClick={() => setStep(3)} style={{ padding: '12px 28px' }}>
+                                <button className="btn-primary" onClick={() => {
+                                    if (proposePreferred) {
+                                        setSelectedSlot(preferredSlots[0]);
+                                    }
+                                    setStep(3);
+                                }} style={{ padding: '12px 28px' }}>
                                     Continue →
                                 </button>
                             </div>
@@ -564,9 +661,24 @@ export default function SalonDetailPage() {
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, fontSize: '0.9rem' }}>
                                 <div><span style={{ color: 'var(--text-muted)' }}>Service:</span> <strong>{selectedService.name}</strong></div>
                                 <div><span style={{ color: 'var(--text-muted)' }}>Stylist:</span> <strong>{selectedStylist?.user?.name}</strong></div>
-                                <div><span style={{ color: 'var(--text-muted)' }}>Date:</span> <strong>{selectedDate}</strong></div>
-                                <div><span style={{ color: 'var(--text-muted)' }}>Time:</span> <strong>{selectedSlot.startTime} – {selectedSlot.endTime}</strong></div>
                                 <div><span style={{ color: 'var(--text-muted)' }}>Duration:</span> <strong>{selectedService.durationMins} min</strong></div>
+                                {proposePreferred ? (
+                                    <div style={{ gridColumn: '1 / -1', marginTop: 6 }}>
+                                        <span style={{ color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Proposed Slots (Pending confirmation):</span>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                            {preferredSlots.map((s, idx) => (
+                                                <span key={idx} className="badge badge-purple" style={{ textTransform: 'none', padding: '6px 12px' }}>
+                                                    {s.date} @ {s.startTime} – {s.endTime}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div><span style={{ color: 'var(--text-muted)' }}>Date:</span> <strong>{selectedDate}</strong></div>
+                                        <div><span style={{ color: 'var(--text-muted)' }}>Time:</span> <strong>{selectedSlot.startTime} – {selectedSlot.endTime}</strong></div>
+                                    </>
+                                )}
                             </div>
                         </div>
 
@@ -585,27 +697,35 @@ export default function SalonDetailPage() {
 
                                 <div style={{ borderTop: '1px dashed var(--border-color)', margin: '4px 0' }} />
 
-                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Convenience Fee</span>
-                                    {feeInfo?.feeRequired ? (
-                                        <span style={{ fontWeight: 600 }}>₹{convenienceFee}</span>
-                                    ) : (
-                                        <span style={{ fontWeight: 600, color: 'var(--success)' }}>₹0 (Free!)</span>
-                                    )}
-                                </div>
-                                {!feeInfo?.feeRequired && (
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <span style={{ color: 'var(--success)', fontSize: '0.82rem' }}>🎉 Promotional free period active</span>
+                                {proposePreferred ? (
+                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem', lineHeight: 1.4 }}>
+                                        No online fee is charged for proposed availability requests. Fees and pricing are processed after slot confirmation.
                                     </div>
-                                )}
-
-                                {feeInfo?.feeRequired && (
+                                ) : (
                                     <>
-                                        <div style={{ borderTop: '1px dashed var(--border-color)', margin: '4px 0' }} />
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
-                                            <span>Pay Now (Online)</span>
-                                            <span>₹{convenienceFee}</span>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span style={{ color: 'var(--text-secondary)' }}>Convenience Fee</span>
+                                            {feeInfo?.feeRequired ? (
+                                                <span style={{ fontWeight: 600 }}>₹{convenienceFee}</span>
+                                            ) : (
+                                                <span style={{ fontWeight: 600, color: 'var(--success)' }}>₹0 (Free!)</span>
+                                            )}
                                         </div>
+                                        {!feeInfo?.feeRequired && (
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <span style={{ color: 'var(--success)', fontSize: '0.82rem' }}>🎉 Promotional free period active</span>
+                                            </div>
+                                        )}
+
+                                        {feeInfo?.feeRequired && (
+                                            <>
+                                                <div style={{ borderTop: '1px dashed var(--border-color)', margin: '4px 0' }} />
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                                                    <span>Pay Now (Online)</span>
+                                                    <span>₹{convenienceFee}</span>
+                                                </div>
+                                            </>
+                                        )}
                                     </>
                                 )}
                             </div>
@@ -620,7 +740,9 @@ export default function SalonDetailPage() {
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, paddingTop: 20, borderTop: '1px solid var(--border-color)' }}>
                             <div>
-                                {feeInfo?.feeRequired ? (
+                                {proposePreferred ? (
+                                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No payment required now.</span>
+                                ) : feeInfo?.feeRequired ? (
                                     <>
                                         <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Online: </span>
                                         <span style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)' }}>₹{convenienceFee}</span>
@@ -636,9 +758,11 @@ export default function SalonDetailPage() {
                             <button className="btn-primary" onClick={confirmBooking} disabled={bookingLoading} style={{ padding: '14px 36px', fontSize: '1rem' }}>
                                 {bookingLoading
                                     ? 'Processing...'
-                                    : feeInfo?.feeRequired
-                                        ? `Pay ₹${convenienceFee} & Book`
-                                        : '✓ Book Free'}
+                                    : proposePreferred
+                                        ? 'Propose Availability Request'
+                                        : feeInfo?.feeRequired
+                                            ? `Pay ₹${convenienceFee} & Book`
+                                            : '✓ Book Free'}
                             </button>
                         </div>
                     </div>

@@ -103,7 +103,7 @@ router.get('/slots', async (req: AuthRequest, res: Response): Promise<void> => {
 // POST /api/bookings — create a booking (SaaS model: no platform fee on service price)
 router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const { stylistId, serviceId, salonId, date, startTime, endTime, razorpayPaymentId } = req.body;
+        const { stylistId, serviceId, salonId, date, startTime, endTime, razorpayPaymentId, preferredSlots } = req.body;
 
         if (!stylistId || !serviceId || !salonId || !date || !startTime || !endTime) {
             res.status(400).json({ error: 'All booking fields are required' });
@@ -182,25 +182,27 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
 
         // ─── Create booking in transaction (prevents double booking) ───
         const booking = await prisma.$transaction(async (tx) => {
-            // Check for conflicting bookings
-            const conflict = await tx.booking.findFirst({
-                where: {
-                    stylistId,
-                    date,
-                    status: { in: ['CONFIRMED', 'DELAYED', 'RESCHEDULED'] },
-                    OR: [
-                        {
-                            AND: [
-                                { startTime: { lt: endTime } },
-                                { endTime: { gt: startTime } },
-                            ],
-                        },
-                    ],
-                },
-            });
+            if (!preferredSlots) {
+                // Check for conflicting bookings
+                const conflict = await tx.booking.findFirst({
+                    where: {
+                        stylistId,
+                        date,
+                        status: { in: ['CONFIRMED', 'DELAYED', 'RESCHEDULED'] },
+                        OR: [
+                            {
+                                AND: [
+                                    { startTime: { lt: endTime } },
+                                    { endTime: { gt: startTime } },
+                                ],
+                            },
+                        ],
+                    },
+                });
 
-            if (conflict) {
-                throw new Error('SLOT_CONFLICT');
+                if (conflict) {
+                    throw new Error('SLOT_CONFLICT');
+                }
             }
 
             return tx.booking.create({
@@ -223,7 +225,8 @@ router.post('/', authenticateToken, requireRole('CUSTOMER'), async (req: AuthReq
                     // ─── Scheduling ───
                     serviceDuration: service.durationMins,
                     bufferTime: stylist.bufferTimeMins,
-                    status: 'CONFIRMED',
+                    status: preferredSlots ? 'PENDING_APPROVAL' : 'CONFIRMED',
+                    preferredSlots: preferredSlots || null,
                     cancellationDeadline,
                 },
                 include: {
@@ -371,6 +374,73 @@ router.patch('/:id/delay', authenticateToken, requireRole('STYLIST'), async (req
     } catch (error: any) {
         console.error('Delay error:', error);
         res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+});
+
+// PATCH /api/bookings/:id/approve — approve or reschedule a requested slot (stylist/admin endpoint)
+router.patch('/:id/approve', authenticateToken, requireRole('STYLIST'), async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const { date, startTime, endTime, adminNotes } = req.body;
+
+        const stylist = await prisma.stylist.findUnique({ where: { userId: req.user!.id } });
+        if (!stylist) {
+            res.status(404).json({ error: 'Stylist profile not found' });
+            return;
+        }
+
+        const booking = await prisma.booking.findUnique({ where: { id: req.params.id } });
+        if (!booking || booking.stylistId !== stylist.id) {
+            res.status(404).json({ error: 'Booking not found' });
+            return;
+        }
+
+        // Verify there is no conflict for the selected final slot
+        const conflict = await prisma.booking.findFirst({
+            where: {
+                id: { not: booking.id },
+                stylistId: booking.stylistId,
+                date: date || booking.date,
+                status: { in: ['CONFIRMED', 'DELAYED', 'RESCHEDULED'] },
+                OR: [
+                    {
+                        AND: [
+                            { startTime: { lt: endTime || booking.endTime } },
+                            { endTime: { gt: startTime || booking.startTime } },
+                        ],
+                    },
+                ],
+            },
+        });
+
+        if (conflict) {
+            res.status(409).json({ error: 'The selected slot conflicts with another confirmed booking.' });
+            return;
+        }
+
+        const updated = await prisma.booking.update({
+            where: { id: req.params.id },
+            data: {
+                status: 'CONFIRMED',
+                date: date || booking.date,
+                startTime: startTime || booking.startTime,
+                endTime: endTime || booking.endTime,
+                adminNotes: adminNotes || null,
+            },
+        });
+
+        // Notify customer of confirmation
+        await prisma.notification.create({
+            data: {
+                userId: booking.customerId,
+                message: `Your booking request has been confirmed for ${updated.date} at ${updated.startTime}.`,
+            },
+        });
+
+        notifyCustomer(booking.customerId, 'bookingUpdate', { type: 'CONFIRMED', bookingId: updated.id });
+        res.json({ booking: updated, message: 'Booking confirmed successfully.' });
+    } catch (error) {
+        console.error('Approve error:', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 

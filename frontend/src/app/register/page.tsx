@@ -85,7 +85,7 @@ export default function RegisterPage() {
                         Join India&apos;s fastest growing salon network
                     </h2>
                     <p style={{ opacity: 0.85, lineHeight: 1.6 }}>
-                        Whether you&apos;re a customer or a salon owner, GlowBook makes beauty effortless.
+                        Whether you&apos;re a customer or a salon owner, Kut makes beauty effortless.
                     </p>
                 </div>
             </div>
@@ -101,7 +101,7 @@ export default function RegisterPage() {
                         Create your account
                     </h1>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: 28, fontSize: '0.95rem' }}>
-                        Get started with GlowBook today
+                        Get started with Kut today
                     </p>
 
                     <form onSubmit={handleSubmit}>

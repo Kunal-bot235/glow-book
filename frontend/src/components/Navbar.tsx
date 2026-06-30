@@ -3,30 +3,30 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { api } from '@/lib/api';
 
 // SVG Icons
 const ScissorsIcon = () => (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
-        <line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/>
-        <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+        <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
+        <line x1="20" y1="4" x2="8.12" y2="15.88" /><line x1="14.47" y1="14.48" x2="20" y2="20" />
+        <line x1="8.12" y1="8.12" x2="12" y2="12" />
     </svg>
 );
 const BellIcon = () => (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
     </svg>
 );
 const MenuIcon = () => (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
     </svg>
 );
 const XIcon = () => (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
     </svg>
 );
 
@@ -38,11 +38,30 @@ export default function Navbar() {
     const [notifications, setNotifications] = useState<any[]>([]);
     const [mobileOpen, setMobileOpen] = useState(false);
 
+    const desktopNotifRef = useRef<HTMLDivElement>(null);
+    const mobileNotifRef = useRef<HTMLDivElement>(null);
+
     // Close mobile menu & notifications on route change
     useEffect(() => {
         setMobileOpen(false);
         setShowNotifs(false);
     }, [pathname]);
+
+    // Handle click outside notifications dropdown
+    useEffect(() => {
+        function handleClickOutside(event: MouseEvent) {
+            const target = event.target as Node;
+            const clickedDesktop = desktopNotifRef.current?.contains(target);
+            const clickedMobile = mobileNotifRef.current?.contains(target);
+            if (!clickedDesktop && !clickedMobile) {
+                setShowNotifs(false);
+            }
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, []);
 
     useEffect(() => {
         if (!user) return;
@@ -58,6 +77,30 @@ export default function Navbar() {
         await api.markAllRead();
         setUnread(0);
         setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    };
+
+    const dismissNotif = async (id: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        try {
+            await api.deleteNotification(id);
+            const dismissed = notifications.find(n => n.id === id);
+            if (dismissed && !dismissed.read) {
+                setUnread(prev => Math.max(0, prev - 1));
+            }
+            setNotifications(prev => prev.filter(n => n.id !== id));
+        } catch (err) {
+            console.error('Failed to delete notification', err);
+        }
+    };
+
+    const clearAll = async () => {
+        try {
+            await api.clearAllNotifications();
+            setNotifications([]);
+            setUnread(0);
+        } catch (err) {
+            console.error('Failed to clear notifications', err);
+        }
     };
 
     if (!user) return null;
@@ -98,7 +141,7 @@ export default function Navbar() {
                         color: 'var(--text-primary)',
                         letterSpacing: '-0.5px',
                     }}>
-                        Glow<span style={{ color: 'var(--accent-primary)' }}>Book</span>
+                        <span style={{ color: 'var(--accent-primary)' }}>K</span>ut
                     </span>
                 </Link>
 
@@ -116,7 +159,7 @@ export default function Navbar() {
                     )}
 
                     {/* Notifications */}
-                    <div style={{ position: 'relative' }}>
+                    <div style={{ position: 'relative' }} ref={desktopNotifRef}>
                         <button
                             onClick={() => setShowNotifs(v => !v)}
                             style={{
@@ -153,17 +196,28 @@ export default function Navbar() {
                                 <div style={{
                                     padding: '12px 16px',
                                     borderBottom: '1px solid var(--border-color)',
-                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                    gap: 10
                                 }}>
                                     <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Notifications</span>
-                                    {unread > 0 && (
-                                        <button onClick={markAllRead} style={{
-                                            background: 'none', border: 'none',
-                                            color: 'var(--accent-primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600
-                                        }}>
-                                            Mark all read
-                                        </button>
-                                    )}
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                                        {unread > 0 && (
+                                            <button onClick={markAllRead} style={{
+                                                background: 'none', border: 'none',
+                                                color: 'var(--accent-primary)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600
+                                            }}>
+                                                Mark read
+                                            </button>
+                                        )}
+                                        {notifications.length > 0 && (
+                                            <button onClick={clearAll} style={{
+                                                background: 'none', border: 'none',
+                                                color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 500
+                                            }}>
+                                                Clear all
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                                 {notifications.length === 0 ? (
                                     <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
@@ -177,11 +231,35 @@ export default function Navbar() {
                                             background: n.read ? 'transparent' : 'var(--accent-light)',
                                             fontSize: '0.85rem',
                                             color: n.read ? 'var(--text-muted)' : 'var(--text-primary)',
+                                            position: 'relative',
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'flex-start',
+                                            gap: 8,
                                         }}>
-                                            {n.message}
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 3 }}>
-                                                {new Date(n.createdAt).toLocaleString()}
+                                            <div style={{ flex: 1 }}>
+                                                <div>{n.message}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                                                    {new Date(n.createdAt).toLocaleString()}
+                                                </div>
                                             </div>
+                                            <button
+                                                onClick={(e) => dismissNotif(n.id, e)}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    color: 'var(--text-muted)',
+                                                    cursor: 'pointer',
+                                                    fontSize: '1rem',
+                                                    padding: '0 4px',
+                                                    lineHeight: 1,
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                }}
+                                            >
+                                                ×
+                                            </button>
                                         </div>
                                     ))
                                 )}
@@ -219,10 +297,10 @@ export default function Navbar() {
                     </button>
                 </div>
 
-            {/* Mobile Right Controls */}
+                {/* Mobile Right Controls */}
                 <div className="mobile-menu-btn-bar" style={{ display: 'none', alignItems: 'center', gap: 8 }}>
                     {/* Mobile Notifications */}
-                    <div style={{ position: 'relative' }}>
+                    <div style={{ position: 'relative' }} ref={mobileNotifRef}>
                         <button
                             onClick={() => setShowNotifs(v => !v)}
                             style={{
@@ -258,17 +336,28 @@ export default function Navbar() {
                                 <div style={{
                                     padding: '12px 16px',
                                     borderBottom: '1px solid var(--border-color)',
-                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                    gap: 10
                                 }}>
                                     <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Notifications</span>
-                                    {unread > 0 && (
-                                        <button onClick={markAllRead} style={{
-                                            background: 'none', border: 'none',
-                                            color: 'var(--accent-primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600
-                                        }}>
-                                            Mark all read
-                                        </button>
-                                    )}
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                                        {unread > 0 && (
+                                            <button onClick={markAllRead} style={{
+                                                background: 'none', border: 'none',
+                                                color: 'var(--accent-primary)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600
+                                            }}>
+                                                Mark read
+                                            </button>
+                                        )}
+                                        {notifications.length > 0 && (
+                                            <button onClick={clearAll} style={{
+                                                background: 'none', border: 'none',
+                                                color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 500
+                                            }}>
+                                                Clear all
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                                 {notifications.length === 0 ? (
                                     <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
@@ -282,11 +371,35 @@ export default function Navbar() {
                                             background: n.read ? 'transparent' : 'var(--accent-light)',
                                             fontSize: '0.85rem',
                                             color: n.read ? 'var(--text-muted)' : 'var(--text-primary)',
+                                            position: 'relative',
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'flex-start',
+                                            gap: 8,
                                         }}>
-                                            {n.message}
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 3 }}>
-                                                {new Date(n.createdAt).toLocaleString()}
+                                            <div style={{ flex: 1 }}>
+                                                <div>{n.message}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                                                    {new Date(n.createdAt).toLocaleString()}
+                                                </div>
                                             </div>
+                                            <button
+                                                onClick={(e) => dismissNotif(n.id, e)}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    color: 'var(--text-muted)',
+                                                    cursor: 'pointer',
+                                                    fontSize: '1rem',
+                                                    padding: '0 4px',
+                                                    lineHeight: 1,
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                }}
+                                            >
+                                                ×
+                                            </button>
                                         </div>
                                     ))
                                 )}

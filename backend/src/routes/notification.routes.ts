@@ -62,4 +62,41 @@ router.patch('/read-all', authenticateToken, async (req: AuthRequest, res: Respo
     }
 });
 
+// DELETE /api/notifications/:id — delete a notification
+router.delete('/:id', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const notification = await prisma.notification.findUnique({
+            where: { id: req.params.id },
+        });
+
+        if (!notification || notification.userId !== req.user!.id) {
+            res.status(404).json({ error: 'Notification not found' });
+            return;
+        }
+
+        await prisma.notification.delete({
+            where: { id: req.params.id },
+        });
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Delete notification error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// DELETE /api/notifications/clear-all — delete all notifications for current user
+router.delete('/clear-all', authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        await prisma.notification.deleteMany({
+            where: { userId: req.user!.id },
+        });
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Clear all notifications error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
 export { router as notificationRouter };

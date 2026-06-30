@@ -114,47 +114,47 @@ async function main() {
     // ── Create Stylists ───────────────────────────────────────────
     // stylist1, stylist3, stylist4 are salon admins (one per salon)
     const stylist1 = await prisma.stylist.create({
-        data: { userId: stylistUser1.id, salonId: salon1.id, specialization: 'Hair Coloring & Styling', workStartTime: '09:00', workEndTime: '19:00', slotDurationMins: 30, isSalonAdmin: true },
+        data: { userId: stylistUser1.id, salonId: salon1.id, specialization: 'Hair Coloring & Styling', description: 'Over 8 years of experience, specialized in balayage and trendy styling.', workStartTime: '09:00', workEndTime: '19:00', slotDurationMins: 30, isSalonAdmin: true },
     });
     const stylist2 = await prisma.stylist.create({
-        data: { userId: stylistUser2.id, salonId: salon1.id, specialization: 'Bridal Makeup & Facial', workStartTime: '10:00', workEndTime: '20:00', slotDurationMins: 60, isSalonAdmin: false },
+        data: { userId: stylistUser2.id, salonId: salon1.id, specialization: 'Bridal Makeup & Facial', description: 'Bridal cosmetics expert certified by Lakme Academy.', workStartTime: '10:00', workEndTime: '20:00', slotDurationMins: 60, isSalonAdmin: false },
     });
     const stylist3 = await prisma.stylist.create({
-        data: { userId: stylistUser3.id, salonId: salon2.id, specialization: 'Men\'s Grooming', workStartTime: '08:00', workEndTime: '17:00', slotDurationMins: 30, isSalonAdmin: true },
+        data: { userId: stylistUser3.id, salonId: salon2.id, specialization: 'Men\'s Grooming', description: 'Master barber with specialization in fade cuts and beard grooming.', workStartTime: '08:00', workEndTime: '17:00', slotDurationMins: 30, isSalonAdmin: true },
     });
     const stylist4 = await prisma.stylist.create({
-        data: { userId: stylistUser4.id, salonId: salon3.id, specialization: 'Skin Care & Threading', workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30, isSalonAdmin: true },
+        data: { userId: stylistUser4.id, salonId: salon3.id, specialization: 'Skin Care & Threading', description: 'Certified esthetician focusing on organic skincare treatments.', workStartTime: '09:00', workEndTime: '18:00', slotDurationMins: 30, isSalonAdmin: true },
     });
     const stylist5 = await prisma.stylist.create({
-        data: { userId: stylistUser5.id, salonId: salon3.id, specialization: 'Kids Hair & Spa', workStartTime: '10:00', workEndTime: '17:00', slotDurationMins: 30, isSalonAdmin: false },
+        data: { userId: stylistUser5.id, salonId: salon3.id, specialization: 'Kids Hair & Spa', description: 'Patient and friendly stylist loved by children.', workStartTime: '10:00', workEndTime: '17:00', slotDurationMins: 30, isSalonAdmin: false },
     });
     const stylist6 = await prisma.stylist.create({
-        data: { userId: stylistUser6.id, salonId: salon1.id, specialization: 'Nail Art & Manicure', workStartTime: '09:30', workEndTime: '18:30', slotDurationMins: 45, isSalonAdmin: false },
+        data: { userId: stylistUser6.id, salonId: salon1.id, specialization: 'Nail Art & Manicure', description: 'Creative nail artist skilled in extensions, shellac, and custom nail art.', workStartTime: '09:30', workEndTime: '18:30', slotDurationMins: 45, isSalonAdmin: false },
     });
 
     // ── Create Services ───────────────────────────────────────────
     const services = await Promise.all([
         // Salon 1 - Glamour Studio
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Haircut & Styling', durationMins: 30, price: 500, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Hair Coloring', durationMins: 90, price: 2500, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Men\'s Haircut', durationMins: 30, price: 350, category: 'MEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist2.id, name: 'Bridal Makeup', durationMins: 120, price: 8000, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist2.id, name: 'Facial Treatment', durationMins: 60, price: 1500, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist6.id, name: 'Gel Manicure', durationMins: 45, price: 800, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist6.id, name: 'Nail Art Design', durationMins: 60, price: 1200, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Kids Haircut', durationMins: 20, price: 250, category: 'KIDS' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Haircut & Styling', description: 'Precision styling tailored to your facial structure.', durationMins: 30, price: 500, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Hair Coloring', description: 'Full coverage dye using ammonia-free L\'Oreal Professional products.', durationMins: 90, price: 2500, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Men\'s Haircut', description: 'Modern hair styling including deep scalp wash and conditioning.', durationMins: 30, price: 350, category: 'MEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist2.id, name: 'Bridal Makeup', description: 'Full HD makeup including eyelash extension, premium hair setting, and draping.', durationMins: 120, price: 8000, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist2.id, name: 'Facial Treatment', description: 'Rejuvenating glow facial using organic fruit extracts and massage.', durationMins: 60, price: 1500, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist6.id, name: 'Gel Manicure', description: 'Premium manicure using high-quality OPI gel colors lasting up to 3 weeks.', durationMins: 45, price: 800, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist6.id, name: 'Nail Art Design', description: 'Hand-painted custom nail art designs utilizing non-toxic acrylic colors.', durationMins: 60, price: 1200, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon1.id, stylistId: stylist1.id, name: 'Kids Haircut', description: 'Gentle haircutting service for children under 10 years old.', durationMins: 20, price: 250, category: 'KIDS' } }),
 
         // Salon 2 - Urban Cuts
-        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Classic Haircut', durationMins: 30, price: 300, category: 'MEN' } }),
-        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Beard Trim & Shape', durationMins: 20, price: 200, category: 'MEN' } }),
-        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Premium Grooming Package', durationMins: 60, price: 800, category: 'MEN' } }),
-        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Hair Spa Treatment', durationMins: 45, price: 600, category: 'MEN' } }),
+        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Classic Haircut', description: 'Standard scissors/clipper cut with wash and organic shampoo.', durationMins: 30, price: 300, category: 'MEN' } }),
+        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Beard Trim & Shape', description: 'Hot towel shaving, razor edge lineup, and soothing sandalwood balm.', durationMins: 20, price: 200, category: 'MEN' } }),
+        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Premium Grooming Package', description: 'Complete haircut, beard grooming, face scrub, and scalp massage.', durationMins: 60, price: 800, category: 'MEN' } }),
+        prisma.service.create({ data: { salonId: salon2.id, stylistId: stylist3.id, name: 'Hair Spa Treatment', description: 'Deep conditioning scalp massage to treat dry hair and dandruff.', durationMins: 45, price: 600, category: 'MEN' } }),
 
         // Salon 3 - Serenity Spa
-        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist4.id, name: 'Threading & Waxing', durationMins: 30, price: 400, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist4.id, name: 'Anti-Aging Facial', durationMins: 60, price: 2000, category: 'WOMEN' } }),
-        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist5.id, name: 'Kids Spa Package', durationMins: 45, price: 600, category: 'KIDS' } }),
-        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist5.id, name: 'Kids Princess Hairdo', durationMins: 30, price: 350, category: 'KIDS' } }),
+        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist4.id, name: 'Threading & Waxing', description: 'Gentle eyebrow shaping and body waxing with soothing aloe vera gel.', durationMins: 30, price: 400, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist4.id, name: 'Anti-Aging Facial', description: 'Gold collagen facial treatment to rejuvenate skin and reduce fine lines.', durationMins: 60, price: 2000, category: 'WOMEN' } }),
+        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist5.id, name: 'Kids Spa Package', description: 'Fun chocolate face mask, nail painting, and hair braid for kids.', durationMins: 45, price: 600, category: 'KIDS' } }),
+        prisma.service.create({ data: { salonId: salon3.id, stylistId: stylist5.id, name: 'Kids Princess Hairdo', description: 'Fancy hair styling with glitter spray and clip-on bow.', durationMins: 30, price: 350, category: 'KIDS' } }),
     ]);
 
     // ── Create Sample Bookings ────────────────────────────────────
